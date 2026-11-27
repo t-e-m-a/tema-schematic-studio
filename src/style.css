@@ -13,3 +13,4 @@
 .camera-toolbar button{padding:5px 8px;font-size:9px}
 .block-row .visibility{width:23px;height:23px;padding:0;border:0;background:none;color:#808b9a;flex:none}
 .block-row .visibility:hover{color:#d9e5ff;background:#2b3442}
+.mc-icon{width:28px;height:28px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:4px;background:#1c2026}.mc-icon img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.mc-icon>span{width:18px;height:18px;border-radius:3px;box-shadow:inset -4px -4px 0 #0002,inset 3px 3px 0 #fff2}

@@ -2,6 +2,8 @@
 
 Updated: 2026-11-27
 
+Follow-up update: 2026-11-28
+
 ## Implemented
 
 - React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
@@ -17,6 +19,11 @@ Updated: 2026-11-27
 - Replaced the partial hand-written block renderer with `block-model-renderer` 3.3. Its scene pipeline resolves blockstates and multipart models, culls faces against neighbors, shapes fluids and waterlogged blocks, handles transparency and lighting, optimizes geometry and sorts translucent surfaces as the camera moves. Kept a separate invisible instanced picking layer so block inspection still works.
 - Included the renderer library's MPL-2.0 license under `public/licenses/`.
 - Added **26.3 기본 텍스처** automatic loading: resolves the release through Mojang official version metadata, fetches the client JAR directly in the browser, verifies its SHA-1, and passes assets to the model renderer. Custom ZIP/JAR selection remains available. No game files are bundled or rehosted.
+- Added coordinate de-duplication across overlapping Regions before rendering to avoid identical meshes fighting for depth. Disabled renderer random model offsets and applied a small polygon offset to translucent surfaces as a Z-fighting mitigation.
+- Added held WASD camera movement and Page Up/Page Down layer stepping. Editing the layer number no longer switches the visibility mode to “current only”.
+- Generated block and item list icons from the selected Minecraft pack through the model renderer, using lazy visibility loading.
+- Added IndexedDB session recovery for the edited schematic and loaded resource pack. The original file bytes are stored separately to preserve the original-download action after reload.
+- Passed Litematic/Structure/Sponge/Legacy block entity NBT into the model renderer when it can draw that block entity. General entities (mobs, projectiles, etc.) are retained in the source NBT/export path but are not rendered.
 - Synthetic fixtures cover NBT roundtrip and unknown tags, multiword Litematic palette packing, negative dimensions, simultaneous replacement filters, Sponge v2/v3, Structure NBT, legacy AddBlocks preservation and resource pack variant lookup.
 
 ## Verification
@@ -24,6 +31,7 @@ Updated: 2026-11-27
 - `npm test`: 10 tests passed.
 - `npm run build`: passed; production output is in `dist/`.
 - New renderer compiles into a separate production chunk. The 26.3 JAR download and SHA-1 were verified earlier; the new scene pipeline has not yet been exercised against a real user schematic in a browser.
+- `npm run build` passed after the 2026-11-28 renderer, control, icon, entity-NBT and IndexedDB changes. Z-fighting mitigations are code-level and have not been visually checked with the user's waterlogged stair/glass/water/slime schematic.
 - `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
 - Automatic Mojang manifest and client-JAR endpoints were checked for browser CORS access. The downloaded 26.3 client JAR SHA-1 matched Mojang metadata; a local parser smoke check resolved textures/models for common stone, wood, door, repeater, piston, hopper, and water states. Two test states did not resolve and the full block catalogue has not been verified.
 - No real user schematic was loaded, and output has not been validated inside Minecraft/Litematica.
@@ -32,9 +40,11 @@ Updated: 2026-11-27
 
 - Legacy `.schematic` block ID and metadata-to-modern-state mappings are partial. Unchanged cells preserve original IDs/data; edited cells without a mapping cannot be exported.
 - The renderer handles many more vanilla model features, but exact game equivalence is not promised; resource-pack extensions, modded blocks and some in-game rendering behaviors can differ. Automatic 26.3 loading needs an internet connection to Mojang; if direct access is blocked, use the custom pack file picker.
+- Some coincident translucent/waterlogged faces may still flicker. Transparent polygon offset and Region overlap removal reduce common cases, but visual validation on the reported schematic is still needed.
 - Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
 - Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
-- Entity/block entity/scheduled tick tags are retained in source NBT where possible, but coordinates and compatibility are not transformed or validated after edits.
+- Entity/block entity/scheduled tick tags are retained in source NBT where possible. Supported block entity models receive NBT for rendering. General entity models are not rendered, and coordinates or compatibility are not transformed or validated after edits.
+- IndexedDB browser persistence can be removed by the browser/user or fail under storage quota restrictions; downloads remain necessary for backups.
 - History covers replacement edits. Area selection, fill/copy/move/rotate, compare/merge, palette optimization and reset-to-original are not implemented.
 - Viewer input preparation and scene construction run in the main browser thread, with the renderer yielding between work slices. Picking uses an extra instanced cell-box layer. Very large projects can use substantial memory.
 - Tests use generated synthetic files, not real Litematica/Minecraft fixtures.
