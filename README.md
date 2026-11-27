@@ -11,7 +11,9 @@ npm install
 npm run dev
 ```
 
-Choose or drop `.litematic`, `.schem`, `.schematic`, or Java Structure `.nbt` files. Use **리소스팩** to import a compatible local Minecraft resource-pack ZIP.
+Choose or drop `.litematic`, `.schem`, `.schematic`, or Java Structure `.nbt` files. After opening a schematic, use **26.3 바닐라 적용** and select the vanilla Minecraft **26.3 client JAR** (`.minecraft/versions/26.3/26.3.jar`) to load its block models and textures. A resource-pack ZIP is also accepted.
+
+The vanilla game assets are not bundled in this repository. This keeps the GitHub Pages download small and lets you load the exact local game assets. In the default Windows Minecraft Launcher installation, the JAR is under `%AppData%\\.minecraft\\versions\\26.3\\26.3.jar`; if that folder is missing, start Minecraft 26.3 once in the Launcher first. For Prism Launcher, choose the JAR from its Minecraft version files or use a compatible vanilla resource-pack ZIP.
 
 ## Build and checks
 

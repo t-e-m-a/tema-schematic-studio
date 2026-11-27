@@ -66,7 +66,7 @@ test('resource pack variant resolves a block texture using block properties',()=
   }),state:BlockState={name:'minecraft:test_block',properties:{facing:'north'}},result=loadPackTextures(archive.buffer as ArrayBuffer,[state])
   assert.equal(result.stateTextures['minecraft:test_block|{"facing":"north"}'],'assets/minecraft/textures/block/test_texture.png')
   assert.equal(result.stateModels['minecraft:test_block|{"facing":"north"}'].elements.length,1)
-  assert.equal(result.stateModels['minecraft:test_block|{"facing":"north"}'].elements[0].faces.east,'assets/minecraft/textures/block/test_texture.png')
+  assert.equal(result.stateModels['minecraft:test_block|{"facing":"north"}'].elements[0].faces.east?.texture,'assets/minecraft/textures/block/test_texture.png')
   assert.equal(result.textures.length,1)
   assert.deepEqual([...new Uint8Array(result.textures[0].buffer)],[...png])
 })
@@ -100,4 +100,15 @@ test('Sponge v3 nested schema and legacy numeric schematic can be identified',()
  const schem:RootTag={name:'',tag:{type:10,value:{Schematic:{type:10,value:{Version:{type:3,value:3},DataVersion:{type:3,value:5000},Width:{type:2,value:1},Height:{type:2,value:1},Length:{type:2,value:2},Offset:{type:11,value:Int32Array.from([0,0,0])},Blocks:{type:10,value:{Palette:{type:10,value:{'minecraft:air':{type:3,value:0},'minecraft:stone':{type:3,value:1}}},Data:{type:7,value:Uint8Array.from([1,0])}}}}}}}};
  const parsed=parseSchematic(gzipSync(writeNbt(schem,false)),'nested.schem');assert.equal(parsed.sourceFormat,'schem');assert.equal(parsed.regions[0].palette[parsed.regions[0].blocks[0]].name,'minecraft:stone');const written=writeEditedSchematic(parsed),again=parseSchematic(written.bytes,written.fileName);assert.equal(again.sourceFormat,'schem');
  const legacy:RootTag={name:'',tag:{type:10,value:{Width:{type:2,value:3},Height:{type:2,value:1},Length:{type:2,value:1},Blocks:{type:7,value:Uint8Array.from([1,35,1])},Data:{type:7,value:Uint8Array.from([0,14,3])},AddBlocks:{type:7,value:Uint8Array.from([0,16])}}}};const old=parseSchematic(gzipSync(writeNbt(legacy,false)),'old.schematic');assert.equal(old.sourceFormat,'schematic');assert.equal(old.regions[0].palette[old.regions[0].blocks[0]].name,'minecraft:stone');assert.equal(old.regions[0].palette[old.regions[0].blocks[1]].name,'minecraft:red_wool');const savedLegacy=writeEditedSchematic(old),legacyReopened=parseSchematic(savedLegacy.bytes,savedLegacy.fileName);assert.equal(legacyReopened.sourceFormat,'schematic');assert.equal(legacyReopened.regions[0].palette[legacyReopened.regions[0].blocks[1]].name,'minecraft:red_wool');assert.equal(legacyReopened.sourceRoot!.tag.value.Blocks.value[2],1);assert.deepEqual([...legacyReopened.sourceRoot!.tag.value.AddBlocks.value],[0,16]);
+});
+
+
+test('resource pack multipart applies every matching model and preserves rotations and face UV data',()=>{
+ const encoder=new TextEncoder(),model=(texture:string)=>JSON.stringify({textures:{all:texture},elements:[{from:[0,0,0],to:[8,16,16],faces:{east:{texture:'#all',uv:[1,2,12,14],rotation:90}}}]}),archive=zipSync({
+  'assets/minecraft/blockstates/connected.json':encoder.encode(JSON.stringify({multipart:[{when:{north:'true'},apply:{model:'minecraft:block/part_a'}},{when:{south:'true'},apply:{model:'minecraft:block/part_b',y:90}}]})),
+  'assets/minecraft/models/block/part_a.json':encoder.encode(model('minecraft:block/a')),
+  'assets/minecraft/models/block/part_b.json':encoder.encode(model('minecraft:block/b')),
+  'assets/minecraft/textures/block/a.png':Uint8Array.from([1,2,3]),'assets/minecraft/textures/block/b.png':Uint8Array.from([4,5,6])
+ }),state:BlockState={name:'minecraft:connected',properties:{north:'true',south:'true'}},result=loadPackTextures(archive.buffer as ArrayBuffer,[state]),shape=result.stateModels['minecraft:connected|{"north":"true","south":"true"}'];
+ assert.equal(shape.elements.length,2);assert.deepEqual(shape.elements[1].blockRotation,[0,90,0]);assert.deepEqual(shape.elements[0].faces.east?.uv,[1,2,12,14]);assert.equal(shape.elements[0].faces.east?.rotation,90);
 });

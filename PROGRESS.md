@@ -14,13 +14,14 @@ Updated: 2026-11-27
 - Block search/list, counts, ratio, CSV/JSON, coordinate CSV, visibility/isolation, double-click details and X/Y/Z layer filtering.
 - Materials estimates for common door/bed halves, double slabs, wall variants, crops and selected technical/fluid states; stack sizes, owned counts, shortage, gathering checks, CSV/TXT and clipboard copy.
 - Simultaneous multi-rule replacement planning against the original palette, source property filters, Region/layer constraints, target state modes, preview by Region and block ID, apply/cancel and sparse Undo/Redo.
-- Three.js chunked InstancedMesh batches with shared state geometry across chunks, limited enclosed opaque cube culling, filters, orbit controls, camera presets, perspective/orthographic projection, grid and axes.
-- Local resource-pack ZIP parsing in a Worker, blockstate variant selection, parent model/texture references, cuboid elements and per-face textures for supported single-model states.
+- Three.js chunked InstancedMesh batches with shared state geometry across chunks, limited enclosed opaque cube culling, filters, orbit controls, camera presets, perspective/orthographic projection, and grid/axes positioned on the loaded schematic.
+- Local resource-pack ZIP or Minecraft client JAR parsing in a Worker, blockstate variant and matching multipart selection, parent model/texture references, cuboid and element rotations, face UV regions/rotations, and per-face textures.
+- The resource import control is labeled **26.3 바닐라 적용** and its tooltip points to the installed 26.3 client JAR; README includes the Windows file location. Vanilla assets remain user-selected and are not bundled in the static site.
 - Synthetic fixtures cover NBT roundtrip and unknown tags, multiword Litematic palette packing, negative dimensions, simultaneous replacement filters, Sponge v2/v3, Structure NBT, legacy AddBlocks preservation and resource pack variant lookup.
 
 ## Verification
 
-- `npm test`: 9 tests passed.
+- `npm test`: 10 tests passed.
 - `npm run build`: passed; production output is in `dist/`.
 - `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
 - No real user schematic was loaded, and output has not been validated inside Minecraft/Litematica.
@@ -28,7 +29,7 @@ Updated: 2026-11-27
 ## Known limitations
 
 - Legacy `.schematic` block ID and metadata-to-modern-state mappings are partial. Unchanged cells preserve original IDs/data; edited cells without a mapping cannot be exported.
-- Multipart blockstate models, element and UV rotations, cullface, full translucency rules, Minecraft 26.3's full model set and a bundled texture library are incomplete. Users can import a local resource pack.
+- Multipart variants with random weighted alternatives, cullface/face occlusion, animated textures, biome tint, AO parity, the full Minecraft 26.3 model set and exact game lighting remain incomplete. Users must load a local game JAR or resource pack; no copyrighted game textures are bundled.
 - Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
 - Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
 - Entity/block entity/scheduled tick tags are retained in source NBT where possible, but coordinates and compatibility are not transformed or validated after edits.
