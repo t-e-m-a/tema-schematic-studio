@@ -3,7 +3,28 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -b && vite build", "test": "node --import tsx --test src/tests/*.test.ts", "preview": "vite preview" },
-  "dependencies": { "@vitejs/plugin-react": "^4.3.4", "fflate": "^0.8.2", "lucide-react": "^0.468.0", "react": "^19.0.0", "react-dom": "^19.0.0", "three": "^0.172.0" },
-  "devDependencies": { "@types/node": "^22.10.2", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "@types/three": "^0.172.0", "tsx": "^4.19.2", "typescript": "~5.7.2", "vite": "^6.0.5" }
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "test": "node --import tsx --test src/tests/*.test.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "block-model-renderer": "^3.3.0",
+    "fflate": "^0.8.2",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.172.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5"
+  }
 }

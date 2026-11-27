@@ -5,5 +5,5 @@ export default defineConfig({
   base: './',
   server: { host: '127.0.0.1' },
   preview: { host: '127.0.0.1' },
-  build: { rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom'], three: ['three'], icons: ['lucide-react'] } } } },
+  build: { rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom'], three: ['three'], icons: ['lucide-react'], blockRenderer: ['block-model-renderer'] } } } },
 })
