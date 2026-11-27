@@ -14,3 +14,19 @@
 .block-row .visibility{width:23px;height:23px;padding:0;border:0;background:none;color:#808b9a;flex:none}
 .block-row .visibility:hover{color:#d9e5ff;background:#2b3442}
 .mc-icon{width:28px;height:28px;flex:none;display:grid;place-items:center;overflow:hidden;border-radius:4px;background:#1c2026}.mc-icon img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.mc-icon>span{width:18px;height:18px;border-radius:3px;box-shadow:inset -4px -4px 0 #0002,inset 3px 3px 0 #fff2}
+.center{position:relative}
+.pack-loading{position:absolute;z-index:8;inset:43px 0 27px;display:grid;place-items:center;background:#0b0d11c9;backdrop-filter:blur(4px)}
+.pack-loading[hidden]{display:none}
+.pack-loading-card{display:flex;align-items:center;gap:11px;max-width:min(430px,85%);padding:15px 18px;border:1px solid #3a4659;border-radius:10px;background:#181d25;box-shadow:0 16px 48px #0008}
+.pack-loading-card b,.pack-loading-card small{display:block}.pack-loading-card b{font-size:12px;color:#e6ecf8}.pack-loading-card small{margin-top:4px;color:#9ba7b8;font-size:10px;line-height:1.45}
+.loading-spinner{width:20px;height:20px;flex:none;border:2px solid #3c4b63;border-top-color:#9ab8f4;border-radius:50%;animation:tema-spin .8s linear infinite}
+@keyframes tema-spin{to{transform:rotate(360deg)}}
+.detail-icon{display:flex;justify-content:center;align-items:center;width:76px;height:76px;margin:10px auto 12px;border:1px solid #343c49;border-radius:12px;background:linear-gradient(145deg,#242a34,#171b21)}
+.detail-icon .mc-icon{width:56px;height:56px;background:transparent}
+.details-panel{padding:15px}.details-panel>h3{text-align:center;margin:0 0 5px;font-size:14px}.details-panel>code{text-align:center;margin:0 0 12px}
+.container-content,.sign-content{margin-top:15px;padding:10px;border:1px solid #303742;border-radius:7px;background:#1b2027;font-size:10px}
+.container-content>b,.sign-content>b{display:block;margin-bottom:8px;color:#dbe3f1;font-size:10px}
+.container-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:7px;padding:5px 0;border-top:1px solid #2b313a;color:#b9c2cf}
+.container-item .mc-icon{width:24px;height:24px}.container-item span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.container-item>b{font:10px ui-monospace,monospace;color:#e0e6ef}
+.sign-content>div{padding:3px 0;color:#cbd5e4;white-space:pre-wrap;overflow-wrap:anywhere}
+.viewport-toolbar{gap:8px}.viewport-toolbar>div:last-child{flex-wrap:wrap;justify-content:flex-end}
