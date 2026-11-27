@@ -16,7 +16,7 @@ Updated: 2026-11-27
 - Simultaneous multi-rule replacement planning against the original palette, source property filters, Region/layer constraints, target state modes, preview by Region and block ID, apply/cancel and sparse Undo/Redo.
 - Three.js chunked InstancedMesh batches with shared state geometry across chunks, limited enclosed opaque cube culling, filters, orbit controls, camera presets, perspective/orthographic projection, and grid/axes positioned on the loaded schematic.
 - Local resource-pack ZIP or Minecraft client JAR parsing in a Worker, blockstate variant and matching multipart selection, parent model/texture references, cuboid and element rotations, face UV regions/rotations, and per-face textures.
-- The resource import control is labeled **26.3 바닐라 적용** and its tooltip points to the installed 26.3 client JAR; README includes the Windows file location. Vanilla assets remain user-selected and are not bundled in the static site.
+- Added **26.3 기본 텍스처** automatic loading: resolves the 26.3 release through Mojang's official version manifest, fetches the client JAR directly in the browser, verifies its SHA-1 from Mojang metadata, then parses assets in a Web Worker. Custom ZIP/JAR selection remains available. Nothing from the game is bundled or rehosted.
 - Synthetic fixtures cover NBT roundtrip and unknown tags, multiword Litematic palette packing, negative dimensions, simultaneous replacement filters, Sponge v2/v3, Structure NBT, legacy AddBlocks preservation and resource pack variant lookup.
 
 ## Verification
@@ -24,12 +24,13 @@ Updated: 2026-11-27
 - `npm test`: 10 tests passed.
 - `npm run build`: passed; production output is in `dist/`.
 - `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
+- Automatic Mojang manifest and client-JAR endpoints were checked for browser CORS access. The downloaded 26.3 client JAR SHA-1 matched Mojang metadata; a local parser smoke check resolved textures/models for common stone, wood, door, repeater, piston, hopper, and water states. Two test states did not resolve and the full block catalogue has not been verified.
 - No real user schematic was loaded, and output has not been validated inside Minecraft/Litematica.
 
 ## Known limitations
 
 - Legacy `.schematic` block ID and metadata-to-modern-state mappings are partial. Unchanged cells preserve original IDs/data; edited cells without a mapping cannot be exported.
-- Multipart variants with random weighted alternatives, cullface/face occlusion, animated textures, biome tint, AO parity, the full Minecraft 26.3 model set and exact game lighting remain incomplete. Users must load a local game JAR or resource pack; no copyrighted game textures are bundled.
+- Multipart variants with random weighted alternatives, cullface/face occlusion, animated textures, biome tint, AO parity, the full Minecraft 26.3 model set and exact game lighting remain incomplete. Automatic 26.3 asset loading needs an internet connection to Mojang; browser/hosting policies that block direct Mojang fetches can use the custom pack file picker.
 - Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
 - Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
 - Entity/block entity/scheduled tick tags are retained in source NBT where possible, but coordinates and compatibility are not transformed or validated after edits.
