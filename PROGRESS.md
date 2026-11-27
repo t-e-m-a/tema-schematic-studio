@@ -1,0 +1,45 @@
+# TEMA Schematic Studio — Progress
+
+Updated: 2026-11-27
+
+## Implemented
+
+- React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
+- Browser-side NBT parser/writer for primitive, list, compound and array tags; compressed and uncompressed inputs; modified UTF-8 and dynamic output buffer.
+- `.litematic` read/write, multi-Region data, tight LSB-first BlockStates packing across long boundaries, negative signed dimensions, metadata, unknown NBT preservation and original download.
+- Sponge `.schem` v1/v2 direct schema and v3 nested schema import; edits export as valid v2 or v3 based on input structure. Palette state strings and VarInt data are supported.
+- Java Structure `.nbt` import/export, including size, palettes, sparse block records, block-entity NBT retention and unknown root tags.
+- Best-effort legacy `.schematic` import/export. Unchanged blocks retain exact original numeric ID and metadata, including 12-bit AddBlocks values. Changed blocks use a limited conversion table; unknown edited states stop export with a clear error.
+- File parsing in a cancellable Web Worker; project/Region dimensions and block counts; DataVersion, editable author/description and warnings.
+- Block search/list, counts, ratio, CSV/JSON, coordinate CSV, visibility/isolation, double-click details and X/Y/Z layer filtering.
+- Materials estimates for common door/bed halves, double slabs, wall variants, crops and selected technical/fluid states; stack sizes, owned counts, shortage, gathering checks, CSV/TXT and clipboard copy.
+- Simultaneous multi-rule replacement planning against the original palette, source property filters, Region/layer constraints, target state modes, preview by Region and block ID, apply/cancel and sparse Undo/Redo.
+- Three.js chunked InstancedMesh batches with shared state geometry across chunks, limited enclosed opaque cube culling, filters, orbit controls, camera presets, perspective/orthographic projection, grid and axes.
+- Local resource-pack ZIP parsing in a Worker, blockstate variant selection, parent model/texture references, cuboid elements and per-face textures for supported single-model states.
+- Synthetic fixtures cover NBT roundtrip and unknown tags, multiword Litematic palette packing, negative dimensions, simultaneous replacement filters, Sponge v2/v3, Structure NBT, legacy AddBlocks preservation and resource pack variant lookup.
+
+## Verification
+
+- `npm test`: 9 tests passed.
+- `npm run build`: passed; production output is in `dist/`.
+- `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
+- No real user schematic was loaded, and output has not been validated inside Minecraft/Litematica.
+
+## Known limitations
+
+- Legacy `.schematic` block ID and metadata-to-modern-state mappings are partial. Unchanged cells preserve original IDs/data; edited cells without a mapping cannot be exported.
+- Multipart blockstate models, element and UV rotations, cullface, full translucency rules, Minecraft 26.3's full model set and a bundled texture library are incomplete. Users can import a local resource pack.
+- Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
+- Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
+- Entity/block entity/scheduled tick tags are retained in source NBT where possible, but coordinates and compatibility are not transformed or validated after edits.
+- History covers replacement edits. Area selection, fill/copy/move/rotate, compare/merge, palette optimization and reset-to-original are not implemented.
+- Viewer parsing/geometry construction still iterates on the main thread. Chunked instancing and limited cube culling are used, not greedy meshing or a render-distance budget. Very large projects can use substantial memory.
+- Tests use generated synthetic files, not real Litematica/Minecraft fixtures.
+
+## Next
+
+1. Validate each writer against actual WorldEdit/Litematica/Minecraft files.
+2. Add block entity coordinate transforms, richer legacy registry mapping and more model-state handling.
+3. Add area/region tools and transform-aware history.
+4. Move more viewer preparation off the main thread and profile large schematics.
+5. Add comparison, merging and recipe-driven material calculation.
