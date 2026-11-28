@@ -23,6 +23,8 @@ const dyeColors = [0xf9fffe,0xf9801d,0xc74ebd,0x3ab3da,0xfed83d,0x80c71f,0xf38ba
 
 function modelPath(id: string) {
   const bare = id.replace(/^minecraft:/, '')
+  const raft = /^(bamboo)_(chest_)?raft$/.exec(bare)
+  if (raft) return `${raft[2] ? 'chest_boat' : 'boat'}/${raft[1]}`
   const boat = /^(oak|spruce|birch|jungle|acacia|cherry|dark_oak|mangrove|bamboo|pale_oak)_(chest_)?boat$/.exec(bare)
   if (boat) return `${boat[2] ? 'chest_boat' : 'boat'}/${boat[1]}`
   return bare
@@ -153,7 +155,7 @@ function applyPose(group: THREE.Group, part: ModelPart) {
   const pose = part.pose
   if (!pose) return
   if (pose.offset) group.position.set(pose.offset[0], pose.offset[1], pose.offset[2])
-  if (pose.rotation) group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2])
+  if (pose.rotation) { group.rotation.order = 'ZYX'; group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]) }
   if (pose.scale) group.scale.set(pose.scale[0], pose.scale[1], pose.scale[2])
 }
 
@@ -162,7 +164,7 @@ function addEntityTransform(root: THREE.Group, model: EntityModel) {
   for (const op of model.transform ?? []) {
     const next = new THREE.Group()
     if (op.translate) next.position.set(op.translate[0], op.translate[1], op.translate[2])
-    if (op.rotate) next.rotation.set(op.rotate[0], op.rotate[1], op.rotate[2])
+    if (op.rotate) { next.rotation.order = 'ZYX'; next.rotation.set(op.rotate[0], op.rotate[1], op.rotate[2]) }
     if (op.scale) next.scale.set(op.scale[0], op.scale[1], op.scale[2])
     cursor.add(next)
     cursor = next
