@@ -180,17 +180,22 @@ function textValue(value: unknown): string {
   return ''
 }
 
-function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenCanvas, position: [number, number, number], yaw = 0, options: { width?: number; height?: number; yOffset?: number; pitch?: number } = {}) {
+function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenCanvas, position: [number, number, number], yaw = 0, options: { width?: number; height?: number; yOffset?: number; pitch?: number; faceCamera?: boolean } = {}) {
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
   texture.magFilter = THREE.NearestFilter
   texture.minFilter = THREE.NearestFilter
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.025, side: THREE.DoubleSide, depthWrite: false })
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(options.width ?? 6, options.height ?? 6), material)
+  const materialOptions = { map: texture, transparent: true, alphaTest: 0.025, depthWrite: false }
+  const mesh: THREE.Object3D = options.faceCamera
+    ? new THREE.Sprite(new THREE.SpriteMaterial(materialOptions))
+    : new THREE.Mesh(new THREE.PlaneGeometry(options.width ?? 6, options.height ?? 6), new THREE.MeshBasicMaterial({ ...materialOptions, side: THREE.DoubleSide }))
   mesh.position.set(position[0] * 16, position[1] * 16 + (options.yOffset ?? 4), position[2] * 16)
-  mesh.rotation.order = 'YXZ'
-  mesh.rotation.y = -yaw * Math.PI / 180
-  mesh.rotation.x = options.pitch ?? 0
+  if (mesh instanceof THREE.Sprite) mesh.scale.set(options.width ?? 6, options.height ?? 6, 1)
+  else {
+    mesh.rotation.order = 'YXZ'
+    mesh.rotation.y = -yaw * Math.PI / 180
+    mesh.rotation.x = options.pitch ?? 0
+  }
   mesh.userData.temaEntityMarker = true
   scene.add(mesh)
   return mesh
@@ -227,14 +232,14 @@ async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets:
     const text = textValue(data.text)
     const canvas = createTextCanvas(text, data.text_color ?? '#ffffff')
     if (!canvas) return false
-    addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(6, Math.min(40, text.length * 1.45)), height: 5, yOffset: 0 })
+    addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(6, Math.min(40, text.length * 1.45)), height: 5, yOffset: 0, faceCamera: true })
     return true
   }
   const itemId = itemIdFrom(data)
   if ((id === 'item' || id === 'item_frame' || id === 'glow_item_frame') && itemId) {
     const canvas = await getItemCanvas(assets, library, itemId)
     if (!canvas) return false
-    const mesh = addBillboard(scene, canvas, entity.position, entity.yaw, { width: id === 'item' ? 4.5 : 5, height: id === 'item' ? 4.5 : 5, yOffset: id === 'item' ? 3 : 8 })
+    const mesh = addBillboard(scene, canvas, entity.position, entity.yaw, { width: id === 'item' ? 4.5 : 5, height: id === 'item' ? 4.5 : 5, yOffset: id === 'item' ? 3 : 8, faceCamera: id === 'item' })
     if (id !== 'item') {
       const facing = Number(data.Facing ?? data.facing)
       const facingYaw: Record<number, number> = { 2: 180, 3: 0, 4: 90, 5: -90 }
@@ -247,7 +252,7 @@ async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets:
   const customName = textValue(data.CustomName ?? data.custom_name)
   if (customName) {
     const canvas = createTextCanvas(customName)
-    if (canvas) addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(5, Math.min(18, customName.length * 0.55)), height: 2.5, yOffset: 24 })
+    if (canvas) addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(5, Math.min(18, customName.length * 0.55)), height: 2.5, yOffset: 24, faceCamera: true })
   }
   return false
 }
