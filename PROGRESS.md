@@ -20,9 +20,11 @@ Follow-up update: 2026-11-28 (entity picking and information UI)
 
 Follow-up update: 2026-11-28 (entity coordinate and selection crash fixes)
 
+Follow-up update: 2026-11-28 (entity model half-block alignment)
+
 ## Implemented
 
-- Clicking a rendered entity selects it independently of blocks and opens a dedicated details panel with exact decimal coordinates, floored block coordinates, yaw/pitch, UUID, Region, and expandable raw entity NBT. The schematic bounds define the camera orbit/reset target. Entity models use per-cuboid meshes for more precise picking; a gold bounds outline marks the selected entity. Region entity positions are translated from region-local coordinates using the Litematic Region origin.
+- Clicking a rendered entity selects it independently of blocks and opens a dedicated details panel with exact decimal coordinates, floored block coordinates, yaw/pitch, UUID, Region, and expandable raw entity NBT. The schematic bounds define the camera orbit/reset target. Entity models use per-cuboid meshes for more precise picking; a gold bounds outline marks the selected entity. Region entity positions are translated from region-local coordinates using the Litematic Region origin. The rendered model anchor is shifted by half a block on X/Z to align its entity-centered origin with the block-grid view; stored entity coordinates remain unchanged.
 - Entity detail JSON formatting safely handles NBT long integers and typed arrays, avoiding a React render exception when selecting entities with 64-bit tags. Invalid or extreme entity model geometry falls back to an invisible safe picking proxy instead of entering scene geometry.
 - Added a searchable entity browser, category visibility toggles, passenger/leash relationship lines, coordinate/UUID clipboard actions, Region-bound warnings, and save-time entity NBT round-trip comparison.
 - Bundled the supplied Prime HD, Vanilla Tweaks, Redstone Tweaks and TEMA packs as numbered `.part-NNN` files under `public/resourcepacks/`; the browser reassembles each ZIP in memory. The browser applies them over Minecraft 26.3 vanilla assets in this low-to-high order: Prime HD, RT, VT, TEMA. RT `.rpo` conditions and configured fallbacks are resolved before rendering; TEMA font assets are removed. No resource-pack selection control was added. The left project sidebar collapses horizontally. Sign overlays retain blank lines, use the sign's facing/rotation and display front/back text separately.

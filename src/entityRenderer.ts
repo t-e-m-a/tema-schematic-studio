@@ -9,6 +9,11 @@ type EntityLayer = { texture?: number[]; textureLocation?: string; render?: stri
 type EntityModel = { id: string; layers?: Record<string, EntityLayer>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; render?: string; when?: string; tint?: string }[] }
 type ModelLibrary = { readTexture: (assets: PreparedAssets, path: string) => Promise<{ image: unknown } | null>; renderItem: (args: { id: string; assets: PreparedAssets; width: number; height: number }) => Promise<HTMLCanvasElement | OffscreenCanvas> }
 
+/** Entity NBT stores a horizontal center anchor; the schematic viewer's block coordinates use block corners. */
+export function entityRenderOrigin(position: [number, number, number]): [number, number, number] {
+  return [position[0] + 0.5, position[1], position[2] + 0.5]
+}
+
 const DATA_VERSION = '26.1.2'
 const MODEL_BASE = `https://assets.mcasset.cloud/${DATA_VERSION}/entity-models/minecraft/`
 const modelCache = new Map<string, Promise<EntityModel | null>>()
@@ -236,9 +241,10 @@ function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenC
 }
 
 function addEntityPickProxy(scene: THREE.Scene, entity: EntityEntry, bounds?: THREE.Box3) {
+  const [x, y, z] = entityRenderOrigin(entity.position)
   const box = bounds?.clone() ?? new THREE.Box3(
-    new THREE.Vector3(entity.position[0] * 16 - 5, entity.position[1] * 16 - 5, entity.position[2] * 16 - 5),
-    new THREE.Vector3(entity.position[0] * 16 + 5, entity.position[1] * 16 + 5, entity.position[2] * 16 + 5),
+    new THREE.Vector3(x * 16 - 5, y * 16 - 5, z * 16 - 5),
+    new THREE.Vector3(x * 16 + 5, y * 16 + 5, z * 16 + 5),
   )
   if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16), new THREE.Vector3(10, 10, 10))
   const size = box.getSize(new THREE.Vector3())
@@ -385,7 +391,8 @@ export async function addEntityModels(
     if (!model) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 모델 ${i + 1}/${entities.length} · ${entity.id} 모델 데이터 없음`); continue }
     if (!validEntityModel(model)) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 모델 좌표가 잘못되어 안전한 선택 표시로 대체했어 · ${entity.id}`); continue }
     const worldRoot = new THREE.Group()
-    worldRoot.position.set(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16)
+    const renderOrigin = entityRenderOrigin(entity.position)
+    worldRoot.position.set(renderOrigin[0] * 16, renderOrigin[1] * 16, renderOrigin[2] * 16)
     worldRoot.rotation.order = 'YXZ'
     worldRoot.rotation.y = -nbtNumber(entity.yaw) * Math.PI / 180
     worldRoot.rotation.x = nbtNumber(entity.pitch) * Math.PI / 180

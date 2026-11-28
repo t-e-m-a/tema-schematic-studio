@@ -2,7 +2,7 @@ import{useEffect,useMemo,useRef,useState,type ReactNode}from'react'
 import{createRoot}from'react-dom/client'
 import*as THREE from'three'
 import{OrbitControls}from'three/examples/jsm/controls/OrbitControls.js'
-import{addEntityModels,type SchematicEntity}from'./entityRenderer'
+import{addEntityModels,entityRenderOrigin,type SchematicEntity}from'./entityRenderer'
 import type{PreparedAssets,SceneHandle}from'block-model-renderer'
 import{Box,Download,FileUp,Layers3,Package,Search,Undo2,Redo2,TriangleAlert,Workflow,X,Info,Eye,EyeOff,PanelLeftClose,PanelLeftOpen,Copy,MapPin,Users,Link2}from'lucide-react'
 import{writeEditedSchematic}from'./fileFormats'
@@ -49,7 +49,7 @@ function schematicEntities(s:Schematic){
 const entityCategory=(id:string):string=>{const name=id.replace(/^minecraft:/,'');if(['item','item_frame','glow_item_frame'].includes(name))return'items';if(/^(?:oak|spruce|birch|jungle|acacia|cherry|dark_oak|mangrove|bamboo|pale_oak)_(?:chest_)?boat$|^minecart(?:_|$)/.test(name))return'vehicles';if(name.endsWith('_display')||name==='interaction')return'displays';if(/^(allay|armadillo|axolotl|bat|bee|blaze|camel|cat|cave_spider|chicken|cod|cow|creeper|dolphin|donkey|drowned|elder_guardian|ender_dragon|enderman|endermite|evoker|fox|frog|ghast|goat|guardian|hoglin|horse|husk|iron_golem|llama|magma_cube|mooshroom|mule|ocelot|panda|parrot|phantom|pig|piglin|pillager|polar_bear|pufferfish|rabbit|ravager|salmon|sheep|shulker|silverfish|skeleton|slime|sniffer|snow_golem|spider|stray|strider|tadpole|trader_llama|tropical_fish|turtle|vex|villager|vindicator|wandering_trader|warden|witch|wither|wolf|zoglin|zombie|zombified_piglin)$/.test(name))return'living';return'other'}
 function addEntityRelations(scene:THREE.Scene,entities:SchematicEntity[]){
  const byKey=new Map(entities.map(entity=>[entity.key,entity])),byUuid=new Map(entities.flatMap(entity=>{const uuid=entity.data?.UUID??entity.data?.uuid;return uuid===undefined?[]:[[safeEntityJson(uuid),entity]] as [string,SchematicEntity][]})),group=new THREE.Group();group.userData.temaEntityMarker=true
- const vector=(p:[number,number,number])=>new THREE.Vector3(p[0]*16,p[1]*16,p[2]*16)
+ const vector=(p:[number,number,number])=>{const origin=entityRenderOrigin(p);return new THREE.Vector3(origin[0]*16,origin[1]*16,origin[2]*16)}
  const line=(a:THREE.Vector3,b:THREE.Vector3,color:number)=>{if(a.distanceToSquared(b)<.01)return;const object=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineBasicMaterial({color,transparent:true,opacity:.82,depthTest:true}));object.userData.temaEntityMarker=true;group.add(object)}
  for(const entity of entities){const from=vector(entity.position);const parent=entity.parentKey?byKey.get(entity.parentKey):undefined;if(parent)line(from,vector(parent.position),0x93bcff);const leash=entity.data?.Leash??entity.data?.leash;if(leash&&typeof leash==='object'){const targetUuid=leash.UUID??leash.uuid,linked=targetUuid!==undefined?byUuid.get(safeEntityJson(targetUuid)):undefined;if(linked)line(from,vector(linked.position),0x72e0b4);else{const x=Number(leash.X??leash.x),y=Number(leash.Y??leash.y),z=Number(leash.Z??leash.z);if([x,y,z].every(Number.isFinite))line(from,new THREE.Vector3(x*16+8,y*16+8,z*16+8),0x72e0b4)}}}
  if(group.children.length)scene.add(group)
