@@ -191,7 +191,7 @@ function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenC
   mesh.rotation.order = 'YXZ'
   mesh.rotation.y = -yaw * Math.PI / 180
   mesh.rotation.x = options.pitch ?? 0
-  mesh.userData.temaEntityModel = true
+  mesh.userData.temaEntityMarker = true
   scene.add(mesh)
   return mesh
 }
@@ -362,7 +362,7 @@ export async function addEntityModels(
     const material = materialForRender(render, texture, tint)
     if (!material) { merged.dispose(); continue }
     const mesh = new THREE.Mesh(merged, material)
-  mesh.userData.temaEntityMarker = true
+    mesh.userData.temaEntityModel = true
     scene.add(mesh)
   }
   return { rendered, missing }
