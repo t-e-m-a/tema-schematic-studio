@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { PreparedAssets } from 'block-model-renderer'
 
-type EntityEntry = { id: string; position: [number, number, number]; yaw?: number; pitch?: number; data?: Record<string, any> }
+export type SchematicEntity = { id: string; key: string; parentKey?: string; position: [number, number, number]; yaw?: number; pitch?: number; region?: string; data?: Record<string, any> }
+type EntityEntry = SchematicEntity
 type ModelPart = { texture?: number[]; pose?: { offset?: number[]; rotation?: number[]; scale?: number[] }; cubes?: { origin: number[]; size: number[]; uv: number[]; mirror?: boolean; grow?: number[] }[]; children?: Record<string, ModelPart> }
 type EntityLayer = { texture?: number[]; textureLocation?: string; render?: string; root: ModelPart }
 type EntityModel = { id: string; layers?: Record<string, EntityLayer>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; render?: string; when?: string; tint?: string }[] }
@@ -216,6 +217,42 @@ function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenC
   return mesh
 }
 
+function addEntityPickProxy(scene: THREE.Scene, entity: EntityEntry, bounds?: THREE.Box3) {
+  const box = bounds?.clone() ?? new THREE.Box3(
+    new THREE.Vector3(entity.position[0] * 16 - 5, entity.position[1] * 16 - 5, entity.position[2] * 16 - 5),
+    new THREE.Vector3(entity.position[0] * 16 + 5, entity.position[1] * 16 + 5, entity.position[2] * 16 + 5),
+  )
+  if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16), new THREE.Vector3(10, 10, 10))
+  const size = box.getSize(new THREE.Vector3())
+  if (size.x < 5) { box.min.x -= (5 - size.x) / 2; box.max.x += (5 - size.x) / 2 }
+  if (size.y < 5) { box.min.y -= (5 - size.y) / 2; box.max.y += (5 - size.y) / 2 }
+  if (size.z < 5) { box.min.z -= (5 - size.z) / 2; box.max.z += (5 - size.z) / 2 }
+  const mesh = new THREE.Mesh(
+    (() => { const size = box.getSize(new THREE.Vector3()); return new THREE.BoxGeometry(size.x, size.y, size.z) })(),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, opacity: 0 }),
+  )
+  mesh.position.copy(box.getCenter(new THREE.Vector3()))
+  mesh.userData.temaEntityPick = true
+  mesh.userData.temaEntityModel = true
+  mesh.userData.entity = entity
+  mesh.userData.entityBounds = box.clone()
+  scene.add(mesh)
+  return mesh
+}
+
+function addExactEntityPicker(scene: THREE.Scene, entity: EntityEntry, geometries: THREE.BufferGeometry[], bounds: THREE.Box3) {
+  const geometry = mergeGeometries(geometries, false)
+  geometries.forEach(item => item.dispose())
+  if (!geometry) { addEntityPickProxy(scene, entity, bounds); return }
+  geometry.computeBoundingBox()
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, transparent: true, opacity: 0 }))
+  mesh.userData.temaEntityPick = true
+  mesh.userData.temaEntityModel = true
+  mesh.userData.entity = entity
+  mesh.userData.entityBounds = bounds.clone()
+  scene.add(mesh)
+}
+
 function itemIdFrom(data: Record<string, any>) {
   const item = data.item ?? data.Item ?? data.ItemStack
   const id = typeof item === 'string' ? item : item?.id ?? item?.Id
@@ -247,7 +284,9 @@ async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets:
     const text = textValue(data.text)
     const canvas = createTextCanvas(text, data.text_color ?? '#ffffff')
     if (!canvas) return false
-    addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(6, Math.min(40, text.length * 1.45)), height: 5, yOffset: 0, faceCamera: true })
+    const display = addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(6, Math.min(40, text.length * 1.45)), height: 5, yOffset: 0, faceCamera: true })
+    display.userData.entity = entity
+    display.userData.temaEntityPick = true
     return true
   }
   const itemId = itemIdFrom(data)
@@ -255,6 +294,8 @@ async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets:
     const canvas = await getItemCanvas(assets, library, itemId)
     if (!canvas) return false
     const mesh = addBillboard(scene, canvas, entity.position, entity.yaw, { width: id === 'item' ? 4.5 : 5, height: id === 'item' ? 4.5 : 5, yOffset: id === 'item' ? 3 : 8, faceCamera: id === 'item' })
+    mesh.userData.entity = entity
+    mesh.userData.temaEntityPick = true
     if (id !== 'item') {
       const facing = Number(data.Facing ?? data.facing)
       const facingYaw: Record<number, number> = { 2: 180, 3: 0, 4: 90, 5: -90 }
@@ -267,7 +308,11 @@ async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets:
   const customName = textValue(data.CustomName ?? data.custom_name)
   if (customName) {
     const canvas = createTextCanvas(customName)
-    if (canvas) addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(5, Math.min(18, customName.length * 0.55)), height: 2.5, yOffset: 24, faceCamera: true })
+    if (canvas) {
+      const nameplate = addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(5, Math.min(18, customName.length * 0.55)), height: 2.5, yOffset: 24, faceCamera: true })
+      nameplate.userData.entity = entity
+      nameplate.userData.temaEntityPick = true
+    }
   }
   return false
 }
@@ -304,7 +349,7 @@ export async function addEntityModels(
   onProgress: (message: string) => void,
 ) {
   if (!entities.length) return { rendered: 0, missing: 0 }
-  if (!assets || !library) return { rendered: 0, missing: entities.length }
+  if (!assets || !library) { entities.forEach(entity => addEntityPickProxy(scene, entity)); return { rendered: 0, missing: entities.length } }
 
   const byTexture = new Map<string, { texture: THREE.Texture; geometries: THREE.BufferGeometry[]; tint: number; render?: string }>()
   const models = new Map<string, EntityModel | null>()
@@ -319,7 +364,7 @@ export async function addEntityModels(
     const path = modelPath(entity.id)
     if (!models.has(path)) models.set(path, await getModel(entity.id))
     const model = models.get(path)
-    if (!model) { missing++; onProgress(`엔티티 모델 ${i + 1}/${entities.length} · ${entity.id} 모델 데이터 없음`); continue }
+    if (!model) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 모델 ${i + 1}/${entities.length} · ${entity.id} 모델 데이터 없음`); continue }
     const worldRoot = new THREE.Group()
     worldRoot.position.set(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16)
     worldRoot.rotation.order = 'YXZ'
@@ -327,7 +372,7 @@ export async function addEntityModels(
     worldRoot.rotation.x = nbtNumber(entity.pitch) * Math.PI / 180
     const preferredLayer = entity.data?.is_baby || entity.data?.Baby || nbtNumber(entity.data?.Age, 0) < 0 ? model.layers?.baby : undefined
     const main = preferredLayer ?? model.layers?.main ?? Object.values(model.layers ?? {})[0]
-    if (!main?.root || !main.textureLocation || !main.texture?.[0] || !main.texture?.[1]) { missing++; continue }
+    if (!main?.root || !main.textureLocation || !main.texture?.[0] || !main.texture?.[1]) { addEntityPickProxy(scene, entity); missing++; continue }
     const drawPasses: { layer: EntityLayer; textureLocation: string; tint: number; render?: string }[] = [{ layer: main, textureLocation: variantTexture(entity.id, entity.data ?? {}, main.textureLocation), tint: 0xffffff, render: main.render }]
     for (const pass of model.passes ?? []) {
       if (!passEnabled(pass.when, entity.data ?? {})) continue
@@ -335,6 +380,7 @@ export async function addEntityModels(
       if (layer?.root && layer.texture?.[0] && layer.texture?.[1]) drawPasses.push({ layer, textureLocation: pass.textureLocation ?? layer.textureLocation ?? main.textureLocation, tint: layerTint(pass, entity.data ?? {}), render: pass.render ?? layer.render })
     }
     let entityHasMesh = false
+    const entityBounds = new THREE.Box3(), entityPickGeometries: THREE.BufferGeometry[] = []
     for (const draw of drawPasses) {
       if (!draw.textureLocation) continue
       let texture = await getTexture(assets, library, draw.textureLocation)
@@ -346,24 +392,27 @@ export async function addEntityModels(
       const hierarchy = createRenderablePart(draw.layer.root, draw.layer.texture!, localGeometries)
       transformedRoot.add(hierarchy)
       worldRoot.updateMatrixWorld(true)
-      const collectRenderable = (part: THREE.Object3D) => {
+      if (draw.layer === main) entityBounds.expandByObject(hierarchy)
+      const collectRenderable = (part: THREE.Object3D, collectForPicking = false) => {
         for (const child of part.children) {
           if (child instanceof THREE.Mesh) {
             const geometry = child.geometry.clone()
             geometry.applyMatrix4(child.matrixWorld)
             textureGeometries.geometries.push(geometry)
+            if (collectForPicking) entityPickGeometries.push(geometry.clone())
             ;(child.material as THREE.Material).dispose()
-          } else collectRenderable(child)
+          } else collectRenderable(child, collectForPicking)
         }
       }
-      collectRenderable(hierarchy)
+      collectRenderable(hierarchy, draw.layer === main)
       for (const geometry of localGeometries) geometry.dispose()
       worldRoot.remove(transformedRoot)
-      byTexture.set(`${draw.textureLocation}:${draw.tint}`, textureGeometries)
+      byTexture.set(materialKey, textureGeometries)
       entityHasMesh = true
     }
     worldRoot.clear()
-    if (!entityHasMesh) { missing++; onProgress(`엔티티 텍스처를 찾지 못했어 · ${entity.id}`); continue }
+    if (!entityHasMesh) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 텍스처를 찾지 못했어 · ${entity.id}`); continue }
+    addExactEntityPicker(scene, entity, entityPickGeometries, entityBounds)
     rendered++
     if (i % 5 === 0 || i === entities.length - 1) onProgress(`바닐라 엔티티 모델 ${i + 1}/${entities.length} 불러오는 중`)
   }
