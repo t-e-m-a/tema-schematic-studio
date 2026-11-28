@@ -17,29 +17,30 @@ const namePretty=(s:string)=>s.replace(/^minecraft:/,'').replaceAll('_',' ')
 const colorOf=(s:string)=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return new THREE.Color().setHSL((h>>>0)%360/360,.38,.53)}
 const nbtJs=(tag:any):any=>{if(!tag||typeof tag!=='object'||typeof tag.type!=='number')return tag;if(tag.type===10)return Object.fromEntries(Object.entries(tag.value??{}).map(([k,v])=>[k,nbtJs(v)]));if(tag.type===9)return(tag.value?.items??[]).map(nbtJs);return tag.value}
 function flattenComponent(value:any):string{if(typeof value==='string'){try{return flattenComponent(JSON.parse(value))}catch{return value}}if(Array.isArray(value))return value.map(flattenComponent).join('');if(value&&typeof value==='object')return String(value.text??'')+(value.extra?flattenComponent(value.extra):'');return''}
-function entityUuid(entity:SchematicEntity){const value=entity.data?.UUID??entity.data?.uuid,parts=Array.isArray(value)?value:ArrayBuffer.isView(value)?Array.from(value as any):undefined;if(parts?.length===4){const hex=parts.map((part:any)=>(Number(part)>>>0).toString(16).padStart(8,'0')).join('');return`${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`}if(value!==undefined)return typeof value==='string'?value:JSON.stringify(value);const most=entity.data?.UUIDMost,least=entity.data?.UUIDLeast;return most!==undefined||least!==undefined?`${String(most??'')}:${String(least??'')}`:'미저장'}
+function entityUuid(entity:SchematicEntity){const value=entity.data?.UUID??entity.data?.uuid,parts=Array.isArray(value)?value:ArrayBuffer.isView(value)?Array.from(value as any):undefined;if(parts?.length===4){const hex=parts.map((part:any)=>(Number(part)>>>0).toString(16).padStart(8,'0')).join('');return`${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`}if(value!==undefined)return typeof value==='string'?value:safeEntityJson(value);const most=entity.data?.UUIDMost,least=entity.data?.UUIDLeast;return most!==undefined||least!==undefined?`${String(most??'')}:${String(least??'')}`:'미저장'}
+function safeEntityJson(value:unknown){return JSON.stringify(value,(_key,item)=>{if(typeof item==='bigint')return`${item}n`;if(item instanceof DataView)return Array.from(new Uint8Array(item.buffer,item.byteOffset,item.byteLength));if(ArrayBuffer.isView(item))return Array.from(item as any);return item},2)??'{}'}
 function blockIdsInZip(buffer:ArrayBuffer){const bytes=new Uint8Array(buffer),view=new DataView(buffer),decoder=new TextDecoder();let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-22-65535);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break}if(end<0)return[];const entries=view.getUint16(end+10,true),start=view.getUint32(end+16,true),ids:string[]=[];let p=start;for(let i=0;i<entries&&p+46<=bytes.length;i++){if(view.getUint32(p,true)!==0x02014b50)break;const nameLength=view.getUint16(p+28,true),extraLength=view.getUint16(p+30,true),commentLength=view.getUint16(p+32,true),name=decoder.decode(bytes.subarray(p+46,p+46+nameLength)),match=/^assets\/([^/]+)\/blockstates\/(.+)\.json$/.exec(name);if(match)ids.push(`${match[1]}:${match[2]}`);p+=46+nameLength+extraLength+commentLength}return ids}
 function schematicEntities(s:Schematic){
  const found:SchematicEntity[]=[],seen=new Set<string>()
- const append=(entry:any,offset:[number,number,number]=[0,0,0],size?:[number,number,number],region?:string,parentKey?:string)=>{
+ const append=(entry:any,regionData?:Region,parent?:string,parentKey?:string,relativeToRegion=false)=>{
   const outer=nbtJs(entry),data=outer?.nbt??outer,id=String(data?.id??data?.Id??outer?.id??'minecraft:unknown'),rawPos=outer?.pos??data?.Pos??data?.pos
   if(!Array.isArray(rawPos)||rawPos.length<3)return
   let p=rawPos.slice(0,3).map(Number) as [number,number,number]
   if(!p.every(Number.isFinite))return
-  if(size&&p.some((v,i)=>v<offset[i]-.01||v>offset[i]+size[i]+.01)&&p.every((v,i)=>v>=-.01&&v<=size[i]+.01))p=p.map((v,i)=>v+offset[i]) as [number,number,number]
+  if(relativeToRegion&&regionData)p=p.map((v,i)=>v+regionData.pos[i]) as [number,number,number]
   const uuid=data.UUID??data.uuid
-  const identity=uuid!==undefined?`${id}:${JSON.stringify(uuid)}`:`${id}:${region??''}:${p.map(v=>v.toFixed(6)).join(',')}`
+  const identity=uuid!==undefined?`${id}:${safeEntityJson(uuid)}`:`${id}:${regionData?.name??parent??''}:${p.map(v=>v.toFixed(6)).join(',')}`
   if(seen.has(identity))return
   seen.add(identity)
   const rotation=data.Rotation??data.rotation??data.Rot
   const yaw=Number(Array.isArray(rotation)?rotation[0]:data.Yaw??data.yaw??0)
   const pitch=Number(Array.isArray(rotation)?rotation[1]:data.Pitch??data.pitch??0)
-  found.push({id,key:identity,parentKey,position:p,yaw:Number.isFinite(yaw)?yaw:0,pitch:Number.isFinite(pitch)?pitch:0,region,data})
+  found.push({id,key:identity,parentKey,position:p,yaw:Number.isFinite(yaw)?yaw:0,pitch:Number.isFinite(pitch)?pitch:0,region:regionData?.name,data})
   const passengers=data.Passengers??data.passengers
-  if(Array.isArray(passengers))for(const passenger of passengers)append(passenger,offset,size,region,identity)
+  if(Array.isArray(passengers))for(const passenger of passengers)append(passenger,regionData,undefined,identity,false)
  }
- const appendList=(tag:any,offset?:[number,number,number],size?:[number,number,number],region?:string)=>{if(tag?.type===9)for(const entity of tag.value.items)append(entity,offset,size,region);else if(Array.isArray(tag))for(const entity of tag)append(entity,offset,size,region)}
- for(const r of s.regions)appendList(r.compound.Entities,r.min,r.size,r.name)
+ const appendList=(tag:any,regionData?:Region,relativeToRegion=false)=>{if(tag?.type===9)for(const entity of tag.value.items)append(entity,regionData,undefined,undefined,relativeToRegion);else if(Array.isArray(tag))for(const entity of tag)append(entity,regionData,undefined,undefined,relativeToRegion)}
+ for(const r of s.regions)appendList(r.compound.Entities,r,true)
  const root=(s.sourceRoot??s.root).tag.value as Record<string,any>,nested=root.Schematic?.type===10?root.Schematic.value:root
  appendList(nested.Entities);appendList(nested.entities)
  for(const entity of nested.entities?.value?.items??[])append(entity)
@@ -47,10 +48,10 @@ function schematicEntities(s:Schematic){
 }
 const entityCategory=(id:string):string=>{const name=id.replace(/^minecraft:/,'');if(['item','item_frame','glow_item_frame'].includes(name))return'items';if(/^(?:oak|spruce|birch|jungle|acacia|cherry|dark_oak|mangrove|bamboo|pale_oak)_(?:chest_)?boat$|^minecart(?:_|$)/.test(name))return'vehicles';if(name.endsWith('_display')||name==='interaction')return'displays';if(/^(allay|armadillo|axolotl|bat|bee|blaze|camel|cat|cave_spider|chicken|cod|cow|creeper|dolphin|donkey|drowned|elder_guardian|ender_dragon|enderman|endermite|evoker|fox|frog|ghast|goat|guardian|hoglin|horse|husk|iron_golem|llama|magma_cube|mooshroom|mule|ocelot|panda|parrot|phantom|pig|piglin|pillager|polar_bear|pufferfish|rabbit|ravager|salmon|sheep|shulker|silverfish|skeleton|slime|sniffer|snow_golem|spider|stray|strider|tadpole|trader_llama|tropical_fish|turtle|vex|villager|vindicator|wandering_trader|warden|witch|wither|wolf|zoglin|zombie|zombified_piglin)$/.test(name))return'living';return'other'}
 function addEntityRelations(scene:THREE.Scene,entities:SchematicEntity[]){
- const byKey=new Map(entities.map(entity=>[entity.key,entity])),byUuid=new Map(entities.flatMap(entity=>{const uuid=entity.data?.UUID??entity.data?.uuid;return uuid===undefined?[]:[[JSON.stringify(uuid),entity]] as [string,SchematicEntity][]})),group=new THREE.Group();group.userData.temaEntityMarker=true
+ const byKey=new Map(entities.map(entity=>[entity.key,entity])),byUuid=new Map(entities.flatMap(entity=>{const uuid=entity.data?.UUID??entity.data?.uuid;return uuid===undefined?[]:[[safeEntityJson(uuid),entity]] as [string,SchematicEntity][]})),group=new THREE.Group();group.userData.temaEntityMarker=true
  const vector=(p:[number,number,number])=>new THREE.Vector3(p[0]*16,p[1]*16,p[2]*16)
  const line=(a:THREE.Vector3,b:THREE.Vector3,color:number)=>{if(a.distanceToSquared(b)<.01)return;const object=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineBasicMaterial({color,transparent:true,opacity:.82,depthTest:true}));object.userData.temaEntityMarker=true;group.add(object)}
- for(const entity of entities){const from=vector(entity.position);const parent=entity.parentKey?byKey.get(entity.parentKey):undefined;if(parent)line(from,vector(parent.position),0x93bcff);const leash=entity.data?.Leash??entity.data?.leash;if(leash&&typeof leash==='object'){const targetUuid=leash.UUID??leash.uuid,linked=targetUuid!==undefined?byUuid.get(JSON.stringify(targetUuid)):undefined;if(linked)line(from,vector(linked.position),0x72e0b4);else{const x=Number(leash.X??leash.x),y=Number(leash.Y??leash.y),z=Number(leash.Z??leash.z);if([x,y,z].every(Number.isFinite))line(from,new THREE.Vector3(x*16+8,y*16+8,z*16+8),0x72e0b4)}}}
+ for(const entity of entities){const from=vector(entity.position);const parent=entity.parentKey?byKey.get(entity.parentKey):undefined;if(parent)line(from,vector(parent.position),0x93bcff);const leash=entity.data?.Leash??entity.data?.leash;if(leash&&typeof leash==='object'){const targetUuid=leash.UUID??leash.uuid,linked=targetUuid!==undefined?byUuid.get(safeEntityJson(targetUuid)):undefined;if(linked)line(from,vector(linked.position),0x72e0b4);else{const x=Number(leash.X??leash.x),y=Number(leash.Y??leash.y),z=Number(leash.Z??leash.z);if([x,y,z].every(Number.isFinite))line(from,new THREE.Vector3(x*16+8,y*16+8,z*16+8),0x72e0b4)}}}
  if(group.children.length)scene.add(group)
 }
 function EntityDetails({entity,schematic}:{entity:SchematicEntity;schematic:Schematic}){
@@ -72,7 +73,7 @@ function EntityDetails({entity,schematic}:{entity:SchematicEntity;schematic:Sche
   <div className="entity-info-grid">{summary.slice(1).map(([label,value])=><div className="entity-info-cell" key={label}><small>{label}</small><b title={value}>{value}</b></div>)}</div>
   <div className="entity-actions"><button onClick={()=>void copy(uuid,'UUID')}><Copy size={13}/>UUID 복사</button>{entity.parentKey&&<span><Users size={13}/>다른 엔티티에 탑승</span>}{(entity.data?.Leash??entity.data?.leash)&&<span><Link2 size={13}/>끈 연결 데이터 있음</span>}</div>
   {copyStatus&&<small className="copy-status">{copyStatus}</small>}
-  <details className="entity-nbt"><summary>엔티티 NBT 전체 보기</summary><pre>{JSON.stringify(entity.data,null,2)}</pre></details>
+  <details className="entity-nbt"><summary>엔티티 NBT 전체 보기</summary><pre>{safeEntityJson(entity.data)}</pre></details>
  </div>
 }
 function canonicalNbt(value:any):any{if(typeof value==='bigint')return`${value}n`;if(ArrayBuffer.isView(value))return Array.from(value as any,canonicalNbt);if(Array.isArray(value))return value.map(canonicalNbt);if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalNbt(value[key])]));return value}

@@ -36,6 +36,24 @@ function getModel(id: string) {
   return pending
 }
 
+function finiteVector(values: unknown, limit = 4096): values is number[] {
+  return Array.isArray(values) && values.length >= 3 && values.slice(0, 3).every(value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit)
+}
+
+function validModelPart(part: ModelPart, depth = 0): boolean {
+  if (depth > 64) return false
+  if (part.pose && ((part.pose.offset && !finiteVector(part.pose.offset)) || (part.pose.rotation && !finiteVector(part.pose.rotation)) || (part.pose.scale && !finiteVector(part.pose.scale, 128)))) return false
+  for (const cube of part.cubes ?? []) {
+    if (!finiteVector(cube.origin) || !finiteVector(cube.size) || cube.size.slice(0, 3).some(value => value < 0 || value > 512) || !Array.isArray(cube.uv) || cube.uv.length < 2 || !cube.uv.slice(0, 2).every(value => Number.isFinite(value) && Math.abs(value) <= 4096) || (cube.grow && !finiteVector(cube.grow, 512))) return false
+  }
+  return Object.values(part.children ?? {}).every(child => validModelPart(child, depth + 1))
+}
+
+function validEntityModel(model: EntityModel) {
+  if ((model.transform ?? []).some(operation => Object.values(operation).some(values => !finiteVector(values, 4096)))) return false
+  return Object.values(model.layers ?? {}).every(layer => validModelPart(layer.root))
+}
+
 function texturePath(location: string) {
   const [namespace, path] = location.includes(':') ? location.split(':', 2) : ['minecraft', location]
   return `assets/${namespace}/textures/${path.replace(/^textures\//, '').replace(/\.png$/, '')}.png`
@@ -365,6 +383,7 @@ export async function addEntityModels(
     if (!models.has(path)) models.set(path, await getModel(entity.id))
     const model = models.get(path)
     if (!model) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 모델 ${i + 1}/${entities.length} · ${entity.id} 모델 데이터 없음`); continue }
+    if (!validEntityModel(model)) { addEntityPickProxy(scene, entity); missing++; onProgress(`엔티티 모델 좌표가 잘못되어 안전한 선택 표시로 대체했어 · ${entity.id}`); continue }
     const worldRoot = new THREE.Group()
     worldRoot.position.set(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16)
     worldRoot.rotation.order = 'YXZ'
