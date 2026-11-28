@@ -14,7 +14,11 @@ Follow-up update: 2026-11-28 (entity rendering accuracy)
 
 Follow-up update: 2026-11-28 (vanilla entity UV mapping)
 
+Follow-up update: 2026-11-28 (entity picking and information UI)
+
 ## Implemented
+
+- Clicking a rendered entity selects it independently of blocks and opens a dedicated details panel with exact decimal coordinates, floored block coordinates, yaw/pitch, UUID, Region, and expandable raw entity NBT. The schematic bounds define the camera orbit/reset target.
 
 - React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
 - Browser-side NBT parser/writer for primitive, list, compound and array tags; compressed and uncompressed inputs; modified UTF-8 and dynamic output buffer.
@@ -52,6 +56,7 @@ Follow-up update: 2026-11-28 (vanilla entity UV mapping)
 - New renderer compiles into a separate production chunk. The 26.3 JAR download and SHA-1 were verified earlier; the new scene pipeline has not yet been exercised against a real user schematic in a browser.
 - `npm run build` passed after the 2026-11-28 renderer, control, icon, entity-NBT and IndexedDB changes. Z-fighting mitigations are code-level and have not been visually checked with the user's waterlogged stair/glass/water/slime schematic.
 - `npm run build` passed after the subsequent 2026-11-28 autocomplete, single-block replacement, auto-texture loading, entity proxy rendering, sign text, container contents and camera-control changes.
+- `npm run build` passed after adding entity picking/details UI and schematic-centered camera fit/reset. Entity click selection has not yet been manually checked against a real schematic in the browser.
 - `npm run build` passed after replacing entity proxy shapes with textured vanilla model geometry and state-aware passes. The real upstream JSON/texture fetch and rendered output still need a browser check with a schematic containing entities.
 - `npm run build` passed after entity pass/render-type, bone texture inheritance, pitch, item/text display and name-tag changes. A real schematic containing these cases still needs visual inspection.
 - `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
