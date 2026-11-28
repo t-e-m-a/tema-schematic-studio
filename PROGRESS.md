@@ -22,7 +22,7 @@ Follow-up update: 2026-11-28 (entity picking and information UI)
 
 - Clicking a rendered entity selects it independently of blocks and opens a dedicated details panel with exact decimal coordinates, floored block coordinates, yaw/pitch, UUID, Region, and expandable raw entity NBT. The schematic bounds define the camera orbit/reset target. Entity models use per-cuboid meshes for more precise picking; a gold bounds outline marks the selected entity.
 - Added a searchable entity browser, category visibility toggles, passenger/leash relationship lines, coordinate/UUID clipboard actions, Region-bound warnings, and save-time entity NBT round-trip comparison.
-- Bundled the supplied Prime HD, Vanilla Tweaks, Redstone Tweaks and TEMA pack ZIP files under `public/resourcepacks/`. The browser loads them over Minecraft 26.3 vanilla assets in the requested low-to-high order; TEMA has final override priority. No resource-pack selection control was added. The attachment `.rpo` settings file is not needed for rendering.
+- Bundled the supplied Prime HD, Vanilla Tweaks, Redstone Tweaks and TEMA packs as numbered `.part-NNN` files under `public/resourcepacks/`; the browser reassembles each ZIP in memory. The browser loads them over Minecraft 26.3 vanilla assets in the requested low-to-high order; TEMA has final override priority. No resource-pack selection control was added. The attachment `.rpo` settings file is not needed for rendering.
 
 - React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
 - Browser-side NBT parser/writer for primitive, list, compound and array tags; compressed and uncompressed inputs; modified UTF-8 and dynamic output buffer.
