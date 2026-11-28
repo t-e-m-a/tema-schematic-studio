@@ -27,7 +27,7 @@ function schematicEntities(s:Schematic){
   if(!Array.isArray(rawPos)||rawPos.length<3)return
   let p=rawPos.slice(0,3).map(Number) as [number,number,number]
   if(!p.every(Number.isFinite))return
-  if(relativeToRegion&&regionData)p=p.map((v,i)=>v+regionData.pos[i]) as [number,number,number]
+  if(relativeToRegion&&regionData)p=p.map((v,i)=>v+regionData.min[i]) as [number,number,number]
   const uuid=data.UUID??data.uuid
   const identity=uuid!==undefined?`${id}:${safeEntityJson(uuid)}`:`${id}:${regionData?.name??parent??''}:${p.map(v=>v.toFixed(6)).join(',')}`
   if(seen.has(identity))return
@@ -89,7 +89,22 @@ function signLines(data:any,side:'front'|'back'='front'):string[]{
  if([1,2,3,4].some(i=>data[`Text${i}`]!==undefined))return[1,2,3,4].map(i=>plain(data[`Text${i}`]??''))
  return[]
 }
-function schematicBlockEntities(s:Schematic){const output:{region:Region;index:number;data:any}[]=[];for(const region of s.regions){const tag=region.compound.TileEntities;if(tag?.type!==9)continue;for(const item of tag.value.items){const data=nbtJs(item),pos=[Number(data.x),Number(data.y),Number(data.z)];if(!pos.every(Number.isFinite))continue;const worldPos=pos.some((v,i)=>v<region.min[i]||v>=region.min[i]+region.size[i])&&pos.every((v,i)=>v>=0&&v<region.size[i])?pos.map((v,i)=>v+region.min[i]):pos;const x=worldPos[0]-region.min[0],y=worldPos[1]-region.min[1],z=worldPos[2]-region.min[2];if(x<0||y<0||z<0||x>=region.size[0]||y>=region.size[1]||z>=region.size[2])continue;output.push({region,index:(y*region.size[2]+z)*region.size[0]+x,data})}}return output}
+function schematicBlockEntities(s:Schematic){
+ const output:{region:Region;index:number;data:any}[]=[]
+ for(const region of s.regions){
+  const tag=region.compound.TileEntities;if(tag?.type!==9)continue
+  for(const item of tag.value.items){
+   const outer=nbtJs(item),data=outer?.TileNBT??outer?.nbt??outer,pos=[Number(outer?.x??data?.x),Number(outer?.y??data?.y),Number(outer?.z??data?.z)]
+   if(!pos.every(Number.isFinite))continue
+   const isLocal=s.sourceFormat==='litematic'||pos.every((v,i)=>v>=0&&v<region.size[i])
+   const worldPos=isLocal?pos.map((v,i)=>v+region.min[i]):pos
+   const x=worldPos[0]-region.min[0],y=worldPos[1]-region.min[1],z=worldPos[2]-region.min[2]
+   if(x<0||y<0||z<0||x>=region.size[0]||y>=region.size[1]||z>=region.size[2])continue
+   output.push({region,index:(y*region.size[2]+z)*region.size[0]+x,data})
+  }
+ }
+ return output
+}
 function addSignOverlays(scene:THREE.Scene,schematic:Schematic){
  const root=new THREE.Group();root.userData.temaEntityMarker=true
  for(const{region,index,data}of schematicBlockEntities(schematic)){

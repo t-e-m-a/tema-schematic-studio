@@ -9,9 +9,9 @@ type EntityLayer = { texture?: number[]; textureLocation?: string; render?: stri
 type EntityModel = { id: string; layers?: Record<string, EntityLayer>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; render?: string; when?: string; tint?: string }[] }
 type ModelLibrary = { readTexture: (assets: PreparedAssets, path: string) => Promise<{ image: unknown } | null>; renderItem: (args: { id: string; assets: PreparedAssets; width: number; height: number }) => Promise<HTMLCanvasElement | OffscreenCanvas> }
 
-/** Aligns the entity model origin with the block-grid origin used by the schematic scene. */
+/** Entity Pos is already a world-space point in block units after the format origin is applied. */
 export function entityRenderOrigin(position: [number, number, number]): [number, number, number] {
-  return [position[0] - 0.5, position[1], position[2] - 0.5]
+  return position
 }
 
 const DATA_VERSION = '26.1.2'
