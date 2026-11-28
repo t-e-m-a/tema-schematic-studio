@@ -76,36 +76,51 @@ function boxGeometry(cube: NonNullable<ModelPart['cubes']>[number], textureSize:
   const [ox, oy, oz] = cube.origin
   const [sx, sy, sz] = cube.size
   const grow = cube.grow ?? [0, 0, 0]
-  const geometry = new THREE.BoxGeometry(sx + grow[0] * 2, sy + grow[1] * 2, sz + grow[2] * 2)
-  geometry.translate(ox + sx / 2, oy + sy / 2, oz + sz / 2)
-
-  // Minecraft's ModelPart cube layout: west, north, east, south, top, bottom.
-  // BoxGeometry groups are +X, -X, +Y, -Y, +Z, -Z.
   const [u, v] = cube.uv
   const [tw, th] = textureSize
-  const d = sz, w = sx, h = sy
-  const rects: [number, number, number, number][] = [
-    [u + d + w, v + d, u + 2 * d + w, v + d + h],
-    [u, v + d, u + d, v + d + h],
-    [u + d, v, u + d + w, v + d],
-    [u + d + w, v, u + 2 * d + w, v + d],
-    [u + 2 * d + w, v + d, u + 2 * d + 2 * w, v + d + h],
-    [u + d, v + d, u + d + w, v + d + h],
+  const depth = sz + grow[2] * 2, width = sx + grow[0] * 2, height = sy + grow[1] * 2
+  let minX = ox - grow[0], maxX = ox + sx + grow[0]
+  const minY = oy - grow[1], maxY = oy + sy + grow[1]
+  const minZ = oz - grow[2], maxZ = oz + sz + grow[2]
+  if (cube.mirror) [minX, maxX] = [maxX, minX]
+
+  const t0: [number, number, number] = [minX, minY, minZ]
+  const t1: [number, number, number] = [maxX, minY, minZ]
+  const t2: [number, number, number] = [maxX, maxY, minZ]
+  const t3: [number, number, number] = [minX, maxY, minZ]
+  const l0: [number, number, number] = [minX, minY, maxZ]
+  const l1: [number, number, number] = [maxX, minY, maxZ]
+  const l2: [number, number, number] = [maxX, maxY, maxZ]
+  const l3: [number, number, number] = [minX, maxY, maxZ]
+  const u0 = u, u1 = u + depth, u2 = u + depth + width, u22 = u + depth + width * 2
+  const u3 = u + depth + width + depth, u4 = u3 + width
+  const v0 = v, v1 = v + depth, v2 = v + depth + height
+  // Match vanilla ModelPart.Cube polygon order and its per-face UV corners.
+  const faces: { points: [number, number, number][]; uv: [number, number, number, number] }[] = [
+    { points: [l1, l0, t0, t1], uv: [u1, v0, u2, v1] }, // down
+    { points: [t2, t3, l3, l2], uv: [u2, v1, u22, v0] }, // up
+    { points: [t0, l0, l3, t3], uv: [u0, v1, u1, v2] }, // west
+    { points: [t1, t0, t3, t2], uv: [u1, v1, u2, v2] }, // north
+    { points: [l1, t1, t2, l2], uv: [u2, v1, u3, v2] }, // east
+    { points: [l0, l1, l2, l3], uv: [u3, v1, u4, v2] }, // south
   ]
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
-  for (let face = 0; face < 6; face++) {
-    const rect = rects[face]
-    const minU = rect[0] / tw, maxU = rect[2] / tw
-    const minV = 1 - rect[3] / th, maxV = 1 - rect[1] / th
-    const start = face * 4
-    const values = [minU, maxV, maxU, maxV, minU, minV, maxU, minV]
+  const positions: number[] = [], uvs: number[] = [], indices: number[] = []
+  for (const face of faces) {
+    const points = cube.mirror ? [...face.points].reverse() : face.points
+    const [uStart, vStart, uEnd, vEnd] = face.uv
+    const faceUvs: [number, number][] = [[uEnd, vStart], [uStart, vStart], [uStart, vEnd], [uEnd, vEnd]]
+    const base = positions.length / 3
     for (let corner = 0; corner < 4; corner++) {
-      const target = start + corner
-      const flip = cube.mirror && (face === 0 || face === 1 || face === 4 || face === 5)
-      uv.setXY(target, flip ? values[(corner ^ 1) * 2] : values[corner * 2], values[(corner ^ (flip ? 1 : 0)) * 2 + 1])
+      positions.push(...points[corner])
+      const [tu, tv] = faceUvs[cube.mirror ? 3 - corner : corner]
+      uvs.push(tu / tw, 1 - tv / th)
     }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
-  uv.needsUpdate = true
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry
 }

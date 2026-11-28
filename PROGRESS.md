@@ -12,6 +12,8 @@ Follow-up update: 2026-11-28 (vanilla entity model rendering)
 
 Follow-up update: 2026-11-28 (entity rendering accuracy)
 
+Follow-up update: 2026-11-28 (vanilla entity UV mapping)
+
 ## Implemented
 
 - React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
@@ -35,6 +37,7 @@ Follow-up update: 2026-11-28 (entity rendering accuracy)
 - Added block ID autocomplete from the loaded pack ZIP central directory and schematic palette. Selecting one block now opens a single-cell replacement control in its info panel, and the change is included in Undo/Redo.
 - Replaced generic proxy entities with vanilla entity-model geometry from the versioned `minecraft-entity-models` dataset. The renderer applies bone hierarchy poses, cube UVs/mirroring/growth, entity yaw and the active resource-pack textures, then batches geometry by texture. It supports baby model layers, boat/chest-boat variants, cat/wolf/frog/axolotl texture variants, and common conditional/tinted passes.
 - Entity model handling now honors inherited/overridden per-bone texture sizes and each layer/pass render type (cutout, solid, translucent, emissive/eyes, additive energy, and depth-offset). It reads entity yaw and pitch, adds custom-name billboards, renders item and text display entities with pack-rendered item icons/text, and reports unsupported/missing vanilla model assets through the existing render status. Item-frame facing and item rotation are applied to the displayed icon.
+- Replaced generic Three.js box UV assumptions with vanilla `ModelPart.Cube` face vertex/UV mapping, including each face's orientation and mirrored-cube vertex order. The prior mapping assigned incorrect rectangles to top/bottom and oriented faces, which distorted the minecart body/floor texture and other entity cubes.
 - Virtualized fixed-height block and material lists and changed picker cell bookkeeping from nested coordinate arrays to shared `raw` positions plus compact typed source indices. This reduces per-block JavaScript object overhead while keeping the same full-cell hit selection.
 - The first visit now loads saved resources if available, otherwise it automatically fetches Minecraft 26.3 textures and shows a centered loading overlay in the schematic viewport. Resource-pack selection buttons were removed.
 - Layer stepping retains the current camera position/target. Removed the extra view presets and model/help overlays; the remaining camera button is **시점 초기화**. WASD movement is faster; Space and Shift move vertically. OrbitControls maps left-drag to rotate and right-drag to screen-space pan; camera position and target are preserved when the scene refreshes.
@@ -63,7 +66,7 @@ Follow-up update: 2026-11-28 (entity rendering accuracy)
 - Entity geometry and textures use the extracted vanilla model dataset, with NBT-based static yaw/pitch, baby selection, common variants and render passes. This is not a live Minecraft entity renderer: AI, tick-based animation, interpolation, leash/rider relationships, armor/held equipment attachment, player skin layers, many display transformations, and exact in-game render ordering are not simulated. The available extracted geometry dataset is 26.1.2, so exact 26.3 parity is unverified. Model JSON and textures need internet access. Dropped items, item frames and text displays get lightweight 3D billboard previews; item-frame backing, block displays and interaction with other entities are not fully modeled. Container contents remain in the selected block info panel rather than floating in 3D containers.
 - Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
 - Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
-- Entity/block entity/scheduled tick tags are retained in source NBT where possible. Entity model previews use stored positions and yaw; their coordinates, AI state and compatibility are not transformed or simulated after edits.
+- Entity/block entity/scheduled tick tags are retained in source NBT where possible. Entity model previews use stored positions, yaw and pitch; their coordinates, AI state and compatibility are not transformed or simulated after edits.
 - IndexedDB browser persistence can be removed by the browser/user or fail under storage quota restrictions; downloads remain necessary for backups.
 - History covers replacement edits. Area selection, fill/copy/move/rotate, compare/merge, palette optimization and reset-to-original are not implemented.
 - Viewer input preparation and scene construction run in the main browser thread, with the renderer yielding between work slices. Picking uses an extra instanced cell-box layer. Very large projects can use substantial memory.
