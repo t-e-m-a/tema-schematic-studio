@@ -200,6 +200,10 @@ function passEnabled(when: string | undefined, data: Record<string, any>) {
   return false
 }
 
+function modelHasPart(part: ModelPart, partName: string): boolean {
+  return Object.entries(part.children ?? {}).some(([name, child]) => name === partName || modelHasPart(child, partName))
+}
+
 function variantTexture(id: string, data: Record<string, any>, fallback: string) {
   const bareId = id.replace(/^minecraft:/, '')
   const variant = String(data.variant ?? data.VariantName ?? '').replace(/^minecraft:/, '')
@@ -424,6 +428,11 @@ export async function addEntityModels(
     worldRoot.position.set(renderOrigin[0] * 16, renderOrigin[1] * 16, renderOrigin[2] * 16)
     worldRoot.rotation.order = 'YXZ'
     worldRoot.rotation.y = -nbtNumber(entity.yaw) * Math.PI / 180
+    const entityPitch = nbtNumber(entity.pitch) * Math.PI / 180
+    const hasHeadPart = Object.values(model.layers ?? {}).some(layer => modelHasPart(layer.root, 'head'))
+    // Living models look up/down by rotating their head pivot; headless models
+    // such as projectiles use the entity's pitch on the whole model root.
+    if (!hasHeadPart) worldRoot.rotation.x = entityPitch
     const preferredLayer = entity.data?.is_baby || entity.data?.Baby || nbtNumber(entity.data?.Age, 0) < 0 ? model.layers?.baby : undefined
     const main = preferredLayer ?? model.layers?.main ?? Object.values(model.layers ?? {})[0]
     if (!main?.root || !main.textureLocation || !main.texture?.[0] || !main.texture?.[1]) { addEntityPickProxy(scene, entity); missing++; continue }
@@ -443,7 +452,7 @@ export async function addEntityModels(
       const textureGeometries = byTexture.get(materialKey) ?? { texture, geometries: [], tint: draw.tint, render: draw.render }
       const transformedRoot = addEntityTransform(worldRoot, model)
       const localGeometries: THREE.BufferGeometry[] = []
-      const hierarchy = createRenderablePart(draw.layer.root, draw.layer.texture!, localGeometries)
+      const hierarchy = createRenderablePart(draw.layer.root, draw.layer.texture!, localGeometries, hasHeadPart ? entityPitch : 0)
       transformedRoot.add(hierarchy)
       worldRoot.updateMatrixWorld(true)
       if (draw.layer === main) entityBounds.expandByObject(hierarchy)
@@ -491,9 +500,13 @@ export async function addEntityModels(
   return { rendered, missing }
 }
 
-function createRenderablePart(part: ModelPart, inheritedTextureSize: number[], geometries: THREE.BufferGeometry[]) {
+function createRenderablePart(part: ModelPart, inheritedTextureSize: number[], geometries: THREE.BufferGeometry[], entityPitch = 0, partName = '') {
   const group = new THREE.Group()
   applyPose(group, part)
+  // Vanilla living renderers keep the body upright and apply entity pitch to
+  // the head model part. The saved NBT Rotation is in degrees; model poses use
+  // radians. Applying it here avoids pitching the entire iron golem body.
+  if (partName === 'head' && entityPitch) group.rotation.x += entityPitch
   const textureSize = part.texture ?? inheritedTextureSize
   for (const cube of part.cubes ?? []) {
     if (!cube.uv || textureSize[0] <= 0 || textureSize[1] <= 0) continue
@@ -501,6 +514,6 @@ function createRenderablePart(part: ModelPart, inheritedTextureSize: number[], g
     geometries.push(geometry)
     group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()))
   }
-  for (const child of Object.values(part.children ?? {})) group.add(createRenderablePart(child, textureSize, geometries))
+  for (const [name, child] of Object.entries(part.children ?? {})) group.add(createRenderablePart(child, textureSize, geometries, entityPitch, name))
   return group
 }
