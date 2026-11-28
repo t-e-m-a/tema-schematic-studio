@@ -23,12 +23,33 @@ function blockIdsInZip(buffer:ArrayBuffer){const bytes=new Uint8Array(buffer),vi
 function insideSchematic(s:Schematic,p:[number,number,number]){return s.regions.some(r=>p.every((v,i)=>v>=r.min[i]-.000001&&v<=r.min[i]+r.size[i]+.000001))}
 function schematicEntities(s:Schematic){
  const found:SchematicEntity[]=[],seen=new Set<string>()
- const append=(entry:any,regionData?:Region,parent?:string,parentKey?:string,relativeToRegion=false)=>{
+ const append=(entry:any,regionData?:Region,parent?:SchematicEntity,parentKey?:string,relativeToRegion=false)=>{
   const outer=nbtJs(entry),data=outer?.nbt??outer,id=String(data?.id??data?.Id??outer?.id??'minecraft:unknown'),rawPos=outer?.pos??data?.Pos??data?.pos
   if(!Array.isArray(rawPos)||rawPos.length<3)return
   let p=rawPos.slice(0,3).map(Number) as [number,number,number]
   if(!p.every(Number.isFinite))return
-  if(relativeToRegion&&regionData)p=p.map((v,i)=>v+regionData.min[i]) as [number,number,number]
+  // Region Position is the entity coordinate origin. Region min differs from
+  // Position for negative Size regions and is only the packed-block lower bound.
+  if(relativeToRegion&&regionData)p=p.map((v,i)=>v+regionData.pos[i]) as [number,number,number]
+  // Litematica localizes the vehicle's Pos but some files leave a passenger's
+  // nested Pos at its original world coordinates. The file has no enclosing
+  // origin tag, so recover the integer world-to-schematic translation from the
+  // passenger's position relative to its vehicle. Boat passengers use the
+  // vanilla seat point 0.5 blocks above the boat's base position.
+  if(parent&&s.sourceFormat==='litematic'&&!insideSchematic(s,p)&&insideSchematic(s,parent.position)){
+   const parentId=parent.id.replace(/^minecraft:/,'')
+   const vehicleOffset=/^(?:[a-z_]+_)?(?:boat|raft)$/.test(parentId)?[0,.5,0]:[0,0,0]
+   const expected=parent.position.map((v,i)=>v+vehicleOffset[i]) as [number,number,number]
+   const shifts=rawPos.slice(0,3).map((v:number,i:number)=>[Math.floor(v-expected[i]),Math.ceil(v-expected[i])])
+   let best:[number,number,number]|undefined,bestDistance=Infinity
+   for(const dx of new Set(shifts[0]))for(const dy of new Set(shifts[1]))for(const dz of new Set(shifts[2])){
+    const candidate=[p[0]-dx,p[1]-dy,p[2]-dz] as [number,number,number]
+    if(!insideSchematic(s,candidate))continue
+    const distance=candidate.reduce((sum,v,i)=>sum+(v-expected[i])**2,0)
+    if(distance<bestDistance){best=candidate;bestDistance=distance}
+   }
+   if(best)p=best
+  }
   // A few edited files leave one entity's Pos in original world coordinates while the
   // rest of the Region uses local coordinates. Recover it only when EnclosingOrigin
   // moves it into a real Region; never shift valid schematic-space positions.
@@ -38,15 +59,16 @@ function schematicEntities(s:Schematic){
    if(origin.some(v=>v!==0)&&insideSchematic(s,localized))p=localized
   }
   const uuid=data.UUID??data.uuid
-  const identity=uuid!==undefined?`${id}:${safeEntityJson(uuid)}`:`${id}:${regionData?.name??parent??''}:${p.map(v=>v.toFixed(6)).join(',')}`
+  const identity=uuid!==undefined?`${id}:${safeEntityJson(uuid)}`:`${id}:${regionData?.name??parent?.id??''}:${p.map(v=>v.toFixed(6)).join(',')}`
   if(seen.has(identity))return
   seen.add(identity)
   const rotation=data.Rotation??data.rotation??data.Rot
   const yaw=Number(Array.isArray(rotation)?rotation[0]:data.Yaw??data.yaw??0)
   const pitch=Number(Array.isArray(rotation)?rotation[1]:data.Pitch??data.pitch??0)
-  found.push({id,key:identity,parentKey,position:p,yaw:Number.isFinite(yaw)?yaw:0,pitch:Number.isFinite(pitch)?pitch:0,region:regionData?.name,data})
+  const record:SchematicEntity={id,key:identity,parentKey,position:p,yaw:Number.isFinite(yaw)?yaw:0,pitch:Number.isFinite(pitch)?pitch:0,region:regionData?.name,data}
+  found.push(record)
   const passengers=data.Passengers??data.passengers
-  if(Array.isArray(passengers))for(const passenger of passengers)append(passenger,regionData,undefined,identity,false)
+  if(Array.isArray(passengers))for(const passenger of passengers)append(passenger,regionData,record,identity,false)
  }
  const appendList=(tag:any,regionData?:Region,relativeToRegion=false)=>{if(tag?.type===9)for(const entity of tag.value.items)append(entity,regionData,undefined,undefined,relativeToRegion);else if(Array.isArray(tag))for(const entity of tag)append(entity,regionData,undefined,undefined,relativeToRegion)}
  for(const r of s.regions)appendList(r.compound.Entities,r,true)

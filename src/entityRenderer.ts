@@ -155,7 +155,11 @@ function applyPose(group: THREE.Group, part: ModelPart) {
   const pose = part.pose
   if (!pose) return
   if (pose.offset) group.position.set(pose.offset[0], pose.offset[1], pose.offset[2])
-  if (pose.rotation) { group.rotation.order = 'ZYX'; group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]) }
+  // Vanilla ModelPart applies rotations around Z, then Y, then X to the
+  // current pose matrix. In Three.js Euler's XYZ order produces the same
+  // matrix multiplication (Rz * Ry * Rx). ZYX bends compound parts such as
+  // the Breeze rods and boat paddles into visibly incorrect positions.
+  if (pose.rotation) { group.rotation.order = 'XYZ'; group.rotation.set(pose.rotation[0], pose.rotation[1], pose.rotation[2]) }
   if (pose.scale) group.scale.set(pose.scale[0], pose.scale[1], pose.scale[2])
 }
 
@@ -164,7 +168,7 @@ function addEntityTransform(root: THREE.Group, model: EntityModel) {
   for (const op of model.transform ?? []) {
     const next = new THREE.Group()
     if (op.translate) next.position.set(op.translate[0], op.translate[1], op.translate[2])
-    if (op.rotate) { next.rotation.order = 'ZYX'; next.rotation.set(op.rotate[0], op.rotate[1], op.rotate[2]) }
+    if (op.rotate) { next.rotation.order = 'XYZ'; next.rotation.set(op.rotate[0], op.rotate[1], op.rotate[2]) }
     if (op.scale) next.scale.set(op.scale[0], op.scale[1], op.scale[2])
     cursor.add(next)
     cursor = next
@@ -242,9 +246,26 @@ function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenC
   return mesh
 }
 
+function vanillaEntityBounds(entity: EntityEntry) {
+  const id = entity.id.replace(/^minecraft:/, '')
+  const isBoat = /^(?:oak|spruce|birch|jungle|acacia|cherry|dark_oak|mangrove|bamboo|pale_oak)_(?:chest_)?(?:boat|raft)$/.test(id)
+  const dimensions = id === 'breeze' ? [0.6, 1.77]
+    : id === 'iron_golem' ? [1.4, 2.7]
+    : isBoat ? [1.375, 0.5625]
+    : undefined
+  if (!dimensions) return undefined
+  const [width, height] = dimensions
+  const [x, y, z] = entityRenderOrigin(entity.position)
+  const halfWidth = width * 8, heightUnits = height * 16
+  return new THREE.Box3(
+    new THREE.Vector3(x * 16 - halfWidth, y * 16, z * 16 - halfWidth),
+    new THREE.Vector3(x * 16 + halfWidth, y * 16 + heightUnits, z * 16 + halfWidth),
+  )
+}
+
 function addEntityPickProxy(scene: THREE.Scene, entity: EntityEntry, bounds?: THREE.Box3) {
   const [x, y, z] = entityRenderOrigin(entity.position)
-  const box = bounds?.clone() ?? new THREE.Box3(
+  const box = vanillaEntityBounds(entity) ?? bounds?.clone() ?? new THREE.Box3(
     new THREE.Vector3(x * 16 - 5, y * 16 - 5, z * 16 - 5),
     new THREE.Vector3(x * 16 + 5, y * 16 + 5, z * 16 + 5),
   )
@@ -267,6 +288,12 @@ function addEntityPickProxy(scene: THREE.Scene, entity: EntityEntry, bounds?: TH
 }
 
 function addExactEntityPicker(scene: THREE.Scene, entity: EntityEntry, geometries: THREE.BufferGeometry[], bounds: THREE.Box3) {
+  const hitbox = vanillaEntityBounds(entity)
+  if (hitbox) {
+    geometries.forEach(item => item.dispose())
+    addEntityPickProxy(scene, entity, hitbox)
+    return
+  }
   const geometry = mergeGeometries(geometries, false)
   geometries.forEach(item => item.dispose())
   if (!geometry) { addEntityPickProxy(scene, entity, bounds); return }
