@@ -9,9 +9,9 @@ type EntityLayer = { texture?: number[]; textureLocation?: string; render?: stri
 type EntityModel = { id: string; layers?: Record<string, EntityLayer>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; render?: string; when?: string; tint?: string }[] }
 type ModelLibrary = { readTexture: (assets: PreparedAssets, path: string) => Promise<{ image: unknown } | null>; renderItem: (args: { id: string; assets: PreparedAssets; width: number; height: number }) => Promise<HTMLCanvasElement | OffscreenCanvas> }
 
-/** Entity NBT stores a horizontal center anchor; the schematic viewer's block coordinates use block corners. */
+/** Aligns the entity model origin with the block-grid origin used by the schematic scene. */
 export function entityRenderOrigin(position: [number, number, number]): [number, number, number] {
-  return [position[0] + 0.5, position[1], position[2] + 0.5]
+  return [position[0] - 0.5, position[1], position[2] - 0.5]
 }
 
 const DATA_VERSION = '26.1.2'
@@ -395,7 +395,6 @@ export async function addEntityModels(
     worldRoot.position.set(renderOrigin[0] * 16, renderOrigin[1] * 16, renderOrigin[2] * 16)
     worldRoot.rotation.order = 'YXZ'
     worldRoot.rotation.y = -nbtNumber(entity.yaw) * Math.PI / 180
-    worldRoot.rotation.x = nbtNumber(entity.pitch) * Math.PI / 180
     const preferredLayer = entity.data?.is_baby || entity.data?.Baby || nbtNumber(entity.data?.Age, 0) < 0 ? model.layers?.baby : undefined
     const main = preferredLayer ?? model.layers?.main ?? Object.values(model.layers ?? {})[0]
     if (!main?.root || !main.textureLocation || !main.texture?.[0] || !main.texture?.[1]) { addEntityPickProxy(scene, entity); missing++; continue }
