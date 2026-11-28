@@ -8,6 +8,8 @@ Follow-up update: 2026-11-28 (controls and selection)
 
 Follow-up update: 2026-11-28 (viewer interaction and information panels)
 
+Follow-up update: 2026-11-28 (vanilla entity model rendering)
+
 ## Implemented
 
 - React + TypeScript + Vite static application, dark responsive editor layout, custom favicon, README, GitHub Pages workflow and deployment guide.
@@ -27,9 +29,9 @@ Follow-up update: 2026-11-28 (viewer interaction and information panels)
 - Added held WASD camera movement and Page Up/Page Down layer stepping. Editing the layer number no longer switches the visibility mode to “current only”.
 - Generated block and item list icons from the selected Minecraft pack through the model renderer, using lazy visibility loading.
 - Added IndexedDB session recovery for the edited schematic and loaded resource pack. The original file bytes are stored separately to preserve the original-download action after reload.
-- Passed Litematic/Structure/Sponge/Legacy block entity NBT into the model renderer when it can draw that block entity. General entities (mobs, projectiles, etc.) are retained in the source NBT/export path and shown as approximate 3D proxy shapes with labels, not as exact Minecraft models.
+- Passed Litematic/Structure/Sponge/Legacy block entity NBT into the model renderer when it can draw that block entity. General entity NBT stays in the source export path and is rendered through the entity-model pipeline described below.
 - Added block ID autocomplete from the loaded pack ZIP central directory and schematic palette. Selecting one block now opens a single-cell replacement control in its info panel, and the change is included in Undo/Redo.
-- Added simple 3D proxy shapes and camera-facing labels for NBT entities in the schematic. These are approximate visualizations, not exact Minecraft entity models or animations.
+- Replaced generic proxy entities with vanilla entity-model geometry from the versioned `minecraft-entity-models` dataset. The renderer applies bone hierarchy poses, cube UVs/mirroring/growth, entity yaw and the active resource-pack textures, then batches geometry by texture. It supports baby model layers, boat/chest-boat variants, cat/wolf/frog/axolotl texture variants, and common conditional/tinted passes.
 - Virtualized fixed-height block and material lists and changed picker cell bookkeeping from nested coordinate arrays to shared `raw` positions plus compact typed source indices. This reduces per-block JavaScript object overhead while keeping the same full-cell hit selection.
 - The first visit now loads saved resources if available, otherwise it automatically fetches Minecraft 26.3 textures and shows a centered loading overlay in the schematic viewport. Resource-pack selection buttons were removed.
 - Layer stepping retains the current camera position/target. Removed the extra view presets and model/help overlays; the remaining camera button is **시점 초기화**. WASD movement is faster; Space and Shift move vertically. OrbitControls maps left-drag to rotate and right-drag to screen-space pan; camera position and target are preserved when the scene refreshes.
@@ -44,6 +46,7 @@ Follow-up update: 2026-11-28 (viewer interaction and information panels)
 - New renderer compiles into a separate production chunk. The 26.3 JAR download and SHA-1 were verified earlier; the new scene pipeline has not yet been exercised against a real user schematic in a browser.
 - `npm run build` passed after the 2026-11-28 renderer, control, icon, entity-NBT and IndexedDB changes. Z-fighting mitigations are code-level and have not been visually checked with the user's waterlogged stair/glass/water/slime schematic.
 - `npm run build` passed after the subsequent 2026-11-28 autocomplete, single-block replacement, auto-texture loading, entity proxy rendering, sign text, container contents and camera-control changes.
+- `npm run build` passed after replacing entity proxy shapes with textured vanilla model geometry and state-aware passes. The real upstream JSON/texture fetch and rendered output still need a browser check with a schematic containing entities.
 - `npm run dev -- --host 127.0.0.1`: Vite starts successfully.
 - Automatic Mojang manifest and client-JAR endpoints were checked for browser CORS access. The downloaded 26.3 client JAR SHA-1 matched Mojang metadata; a local parser smoke check resolved textures/models for common stone, wood, door, repeater, piston, hopper, and water states. Two test states did not resolve and the full block catalogue has not been verified.
 - No real user schematic was loaded, and output has not been validated inside Minecraft/Litematica.
@@ -53,10 +56,10 @@ Follow-up update: 2026-11-28 (viewer interaction and information panels)
 - Legacy `.schematic` block ID and metadata-to-modern-state mappings are partial. Unchanged cells preserve original IDs/data; edited cells without a mapping cannot be exported.
 - The renderer handles many more vanilla model features, but exact game equivalence is not promised; resource-pack extensions, modded blocks and some in-game rendering behaviors can differ. Automatic 26.3 loading needs an internet connection to Mojang; if direct access is blocked, use the custom pack file picker.
 - Some coincident translucent/waterlogged faces may still flicker. Transparent polygon offset and Region overlap removal reduce common cases, but visual validation on the reported schematic is still needed.
-- Entity previews are approximate proxy shapes with labels, not game-accurate or animated Minecraft models. Container contents are shown in the selected block info panel rather than floating inside the 3D containers.
+- Entity geometry and textures now use vanilla model data, but renders are static rather than live Minecraft animation. The available extracted geometry dataset is 26.1.2, so exact 26.3 parity is unverified. NBT conditions and texture variants are only partially interpreted; custom player skins, equipment and some display entities may be missing. Model JSON is fetched from `assets.mcasset.cloud` at runtime and therefore needs internet access. Container contents are shown in the selected block info panel rather than floating inside 3D containers.
 - Only single-region Sponge/Structure exports are supported. Multi-region input must be kept as Litematic for export.
 - Materials are estimates. Rare multi-block behavior, waterlogged/source fluid rules and crafting/smelting recipe chains are not fully implemented.
-- Entity/block entity/scheduled tick tags are retained in source NBT where possible. Supported block entity models receive NBT for rendering. General entity models are not rendered, and coordinates or compatibility are not transformed or validated after edits.
+- Entity/block entity/scheduled tick tags are retained in source NBT where possible. Entity model previews use stored positions and yaw; their coordinates, AI state and compatibility are not transformed or simulated after edits.
 - IndexedDB browser persistence can be removed by the browser/user or fail under storage quota restrictions; downloads remain necessary for backups.
 - History covers replacement edits. Area selection, fill/copy/move/rotate, compare/merge, palette optimization and reset-to-original are not implemented.
 - Viewer input preparation and scene construction run in the main browser thread, with the renderer yielding between work slices. Picking uses an extra instanced cell-box layer. Very large projects can use substantial memory.
