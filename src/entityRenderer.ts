@@ -2,15 +2,17 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { PreparedAssets } from 'block-model-renderer'
 
-type EntityEntry = { id: string; position: [number, number, number]; yaw?: number; data?: Record<string, any> }
-type ModelPart = { pose?: { offset?: number[]; rotation?: number[]; scale?: number[] }; cubes?: { origin: number[]; size: number[]; uv: number[]; mirror?: boolean; grow?: number[] }[]; children?: Record<string, ModelPart> }
-type EntityModel = { id: string; layers?: Record<string, { texture?: number[]; textureLocation?: string; root: ModelPart }>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; when?: string; tint?: string }[] }
-type ModelLibrary = { readTexture: (assets: PreparedAssets, path: string) => Promise<{ image: unknown } | null> }
+type EntityEntry = { id: string; position: [number, number, number]; yaw?: number; pitch?: number; data?: Record<string, any> }
+type ModelPart = { texture?: number[]; pose?: { offset?: number[]; rotation?: number[]; scale?: number[] }; cubes?: { origin: number[]; size: number[]; uv: number[]; mirror?: boolean; grow?: number[] }[]; children?: Record<string, ModelPart> }
+type EntityLayer = { texture?: number[]; textureLocation?: string; render?: string; root: ModelPart }
+type EntityModel = { id: string; layers?: Record<string, EntityLayer>; transform?: Record<string, number[]>[]; passes?: { layer: string; textureLocation?: string; render?: string; when?: string; tint?: string }[] }
+type ModelLibrary = { readTexture: (assets: PreparedAssets, path: string) => Promise<{ image: unknown } | null>; renderItem: (args: { id: string; assets: PreparedAssets; width: number; height: number }) => Promise<HTMLCanvasElement | OffscreenCanvas> }
 
 const DATA_VERSION = '26.1.2'
 const MODEL_BASE = `https://assets.mcasset.cloud/${DATA_VERSION}/entity-models/minecraft/`
 const modelCache = new Map<string, Promise<EntityModel | null>>()
 const textureCache = new WeakMap<object, Map<string, Promise<THREE.Texture | null>>>()
+const itemCanvasCache = new WeakMap<object, Map<string, Promise<HTMLCanvasElement | OffscreenCanvas | null>>>()
 const dyeColors = [0xf9fffe,0xf9801d,0xc74ebd,0x3ab3da,0xfed83d,0x80c71f,0xf38baa,0x474f52,0x9d9d97,0x169c9c,0x8932b8,0x3c44aa,0x835432,0x5e7c16,0xb02e26,0x1d1d21]
 
 function modelPath(id: string) {
@@ -55,6 +57,17 @@ async function getTexture(assets: PreparedAssets, library: ModelLibrary, locatio
       return texture
     }).catch(() => null)
     map.set(path, pending)
+  }
+  return pending
+}
+
+async function getItemCanvas(assets: PreparedAssets, library: ModelLibrary, id: string) {
+  let map = itemCanvasCache.get(assets)
+  if (!map) { map = new Map(); itemCanvasCache.set(assets, map) }
+  let pending = map.get(id)
+  if (!pending) {
+    pending = library.renderItem({ id, assets, width: 32, height: 32 }).catch(() => null)
+    map.set(id, pending)
   }
   return pending
 }
@@ -155,6 +168,112 @@ function variantTexture(id: string, data: Record<string, any>, fallback: string)
   return fallback
 }
 
+function textValue(value: unknown): string {
+  if (typeof value === 'string') {
+    try { return textValue(JSON.parse(value)) } catch { return value }
+  }
+  if (Array.isArray(value)) return value.map(textValue).join('')
+  if (value && typeof value === 'object') {
+    const node = value as Record<string, any>
+    return String(node.text ?? '') + (node.extra ? textValue(node.extra) : '')
+  }
+  return ''
+}
+
+function addBillboard(scene: THREE.Scene, canvas: HTMLCanvasElement | OffscreenCanvas, position: [number, number, number], yaw = 0, options: { width?: number; height?: number; yOffset?: number; pitch?: number } = {}) {
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.magFilter = THREE.NearestFilter
+  texture.minFilter = THREE.NearestFilter
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.025, side: THREE.DoubleSide, depthWrite: false })
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(options.width ?? 6, options.height ?? 6), material)
+  mesh.position.set(position[0] * 16, position[1] * 16 + (options.yOffset ?? 4), position[2] * 16)
+  mesh.rotation.order = 'YXZ'
+  mesh.rotation.y = -yaw * Math.PI / 180
+  mesh.rotation.x = options.pitch ?? 0
+  mesh.userData.temaEntityModel = true
+  scene.add(mesh)
+  return mesh
+}
+
+function itemIdFrom(data: Record<string, any>) {
+  const item = data.item ?? data.Item ?? data.ItemStack
+  const id = typeof item === 'string' ? item : item?.id ?? item?.Id
+  return typeof id === 'string' && id.length ? id : null
+}
+
+function createTextCanvas(text: string, color = '#ffffff') {
+  if (!text.trim()) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.font = 'bold 42px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineWidth = 8
+  ctx.strokeStyle = 'rgba(0,0,0,.85)'
+  ctx.strokeText(text, 256, 48, 500)
+  ctx.fillStyle = color
+  ctx.fillText(text, 256, 48, 500)
+  return canvas
+}
+
+async function addSpecialEntity(scene: THREE.Scene, entity: EntityEntry, assets: PreparedAssets, library: ModelLibrary) {
+  const id = entity.id.replace(/^minecraft:/, '')
+  const data = entity.data ?? {}
+  if (id === 'text_display' || id === 'minecraft:text_display') {
+    const text = textValue(data.text)
+    const canvas = createTextCanvas(text, data.text_color ?? '#ffffff')
+    if (!canvas) return false
+    addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(6, Math.min(40, text.length * 1.45)), height: 5, yOffset: 0 })
+    return true
+  }
+  const itemId = itemIdFrom(data)
+  if ((id === 'item' || id === 'item_frame' || id === 'glow_item_frame') && itemId) {
+    const canvas = await getItemCanvas(assets, library, itemId)
+    if (!canvas) return false
+    const mesh = addBillboard(scene, canvas, entity.position, entity.yaw, { width: id === 'item' ? 4.5 : 5, height: id === 'item' ? 4.5 : 5, yOffset: id === 'item' ? 3 : 8 })
+    if (id !== 'item') {
+      const facing = Number(data.Facing ?? data.facing)
+      const facingYaw: Record<number, number> = { 2: 180, 3: 0, 4: 90, 5: -90 }
+      mesh.rotation.y = (facingYaw[facing] ?? -nbtNumber(entity.yaw)) * Math.PI / 180
+      const spin = nbtNumber(data.ItemRotation ?? data.item_rotation)
+      mesh.rotateZ(-spin * Math.PI / 4)
+    }
+    return true
+  }
+  const customName = textValue(data.CustomName ?? data.custom_name)
+  if (customName) {
+    const canvas = createTextCanvas(customName)
+    if (canvas) addBillboard(scene, canvas, entity.position, entity.yaw, { width: Math.max(5, Math.min(18, customName.length * 0.55)), height: 2.5, yOffset: 24 })
+  }
+  return false
+}
+
+function materialForRender(render: string | undefined, texture: THREE.Texture, tint: number) {
+  if (render === 'water_mask') return null
+  const fullBright = render === 'eyes' || render === 'translucent_emissive' || render === 'energy_swirl'
+  const blended = render === 'translucent' || render === 'translucent_emissive' || render === 'eyes' || render === 'energy_swirl' || render === 'breeze_wind'
+  const Material = fullBright ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial
+  const material = new Material({
+    map: texture,
+    color: tint,
+    transparent: blended,
+    alphaTest: render === 'solid' ? 0 : 0.1,
+    depthWrite: !blended,
+    side: render === 'cutout_cull' || render === 'solid' ? THREE.FrontSide : THREE.DoubleSide,
+    blending: render === 'energy_swirl' ? THREE.AdditiveBlending : THREE.NormalBlending,
+  })
+  if (render === 'cutout_z_offset') {
+    material.polygonOffset = true
+    material.polygonOffsetFactor = -1
+    material.polygonOffsetUnits = -1
+  }
+  return material
+}
+
 /** Adds vanilla-geometry, resource-pack-textured, static-pose entity models to a schematic scene. */
 export async function addEntityModels(
   scene: THREE.Scene,
@@ -167,35 +286,41 @@ export async function addEntityModels(
   if (!entities.length) return { rendered: 0, missing: 0 }
   if (!assets || !library) return { rendered: 0, missing: entities.length }
 
-  const byTexture = new Map<string, { texture: THREE.Texture; geometries: THREE.BufferGeometry[] }>()
+  const byTexture = new Map<string, { texture: THREE.Texture; geometries: THREE.BufferGeometry[]; tint: number; render?: string }>()
   const models = new Map<string, EntityModel | null>()
   let rendered = 0, missing = 0
   for (let i = 0; i < entities.length; i++) {
     if (shouldCancel()) break
     const entity = entities[i]
+    if (await addSpecialEntity(scene, entity, assets, library)) {
+      rendered++
+      continue
+    }
     const path = modelPath(entity.id)
     if (!models.has(path)) models.set(path, await getModel(entity.id))
     const model = models.get(path)
     if (!model) { missing++; onProgress(`엔티티 모델 ${i + 1}/${entities.length} · ${entity.id} 모델 데이터 없음`); continue }
     const worldRoot = new THREE.Group()
     worldRoot.position.set(entity.position[0] * 16, entity.position[1] * 16, entity.position[2] * 16)
+    worldRoot.rotation.order = 'YXZ'
     worldRoot.rotation.y = -nbtNumber(entity.yaw) * Math.PI / 180
+    worldRoot.rotation.x = nbtNumber(entity.pitch) * Math.PI / 180
     const preferredLayer = entity.data?.is_baby || entity.data?.Baby || nbtNumber(entity.data?.Age, 0) < 0 ? model.layers?.baby : undefined
     const main = preferredLayer ?? model.layers?.main ?? Object.values(model.layers ?? {})[0]
     if (!main?.root || !main.textureLocation || !main.texture?.[0] || !main.texture?.[1]) { missing++; continue }
-    const drawPasses = [{ layer: main, textureLocation: variantTexture(entity.id, entity.data ?? {}, main.textureLocation), tint: 0xffffff }]
+    const drawPasses: { layer: EntityLayer; textureLocation: string; tint: number; render?: string }[] = [{ layer: main, textureLocation: variantTexture(entity.id, entity.data ?? {}, main.textureLocation), tint: 0xffffff, render: main.render }]
     for (const pass of model.passes ?? []) {
       if (!passEnabled(pass.when, entity.data ?? {})) continue
       const layer = model.layers?.[pass.layer]
-      if (layer?.root && layer.texture?.[0] && layer.texture?.[1]) drawPasses.push({ layer, textureLocation: pass.textureLocation ?? layer.textureLocation ?? main.textureLocation, tint: layerTint(pass, entity.data ?? {}) })
+      if (layer?.root && layer.texture?.[0] && layer.texture?.[1]) drawPasses.push({ layer, textureLocation: pass.textureLocation ?? layer.textureLocation ?? main.textureLocation, tint: layerTint(pass, entity.data ?? {}), render: pass.render ?? layer.render })
     }
     let entityHasMesh = false
     for (const draw of drawPasses) {
       if (!draw.textureLocation) continue
       let texture = await getTexture(assets, library, draw.textureLocation)
-      if (!texture && draw.textureLocation !== main.textureLocation) texture = await getTexture(assets, library, main.textureLocation)
       if (!texture) continue
-      const textureGeometries = byTexture.get(`${draw.textureLocation}:${draw.tint}`) ?? { texture, geometries: [] }
+      const materialKey = `${draw.textureLocation}:${draw.tint}:${draw.render ?? 'cutout'}`
+      const textureGeometries = byTexture.get(materialKey) ?? { texture, geometries: [], tint: draw.tint, render: draw.render }
       const transformedRoot = addEntityTransform(worldRoot, model)
       const localGeometries: THREE.BufferGeometry[] = []
       const hierarchy = createRenderablePart(draw.layer.root, draw.layer.texture!, localGeometries)
@@ -228,25 +353,27 @@ export async function addEntityModels(
     return { rendered, missing }
   }
 
-  for (const [key, { texture, geometries }] of byTexture) {
+  for (const [, { texture, geometries, tint, render }] of byTexture) {
     if (shouldCancel()) break
     if (!geometries.length) continue
     const merged = mergeGeometries(geometries, false)
     geometries.forEach(geometry => geometry.dispose())
     if (!merged) continue
-    const tint = Number(key.slice(key.lastIndexOf(':') + 1))
-    const material = new THREE.MeshLambertMaterial({ map: texture, color: tint, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide })
+    const material = materialForRender(render, texture, tint)
+    if (!material) { merged.dispose(); continue }
     const mesh = new THREE.Mesh(merged, material)
-    mesh.userData.temaEntityModel = true
+  mesh.userData.temaEntityMarker = true
     scene.add(mesh)
   }
   return { rendered, missing }
 }
 
-function createRenderablePart(part: ModelPart, textureSize: number[], geometries: THREE.BufferGeometry[]) {
+function createRenderablePart(part: ModelPart, inheritedTextureSize: number[], geometries: THREE.BufferGeometry[]) {
   const group = new THREE.Group()
   applyPose(group, part)
+  const textureSize = part.texture ?? inheritedTextureSize
   for (const cube of part.cubes ?? []) {
+    if (!cube.uv || textureSize[0] <= 0 || textureSize[1] <= 0) continue
     const geometry = boxGeometry(cube, textureSize)
     geometries.push(geometry)
     group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()))
